@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "ticket-tracker": {
+      "type": "http",
+      "url": "https://tickets.mikeanddede.com/mcp",
+      "headers": { "Authorization": "Bearer ${STT_TOKEN}" }
+    }
+  }
+}

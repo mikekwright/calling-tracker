@@ -4,6 +4,9 @@
 .ar-still { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
 .ar-still .card { padding: 14px 16px; border-radius: 16px; }
 .ar-person { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+/* A name opens that person's record. */
+.ar-name { min-height: var(--tap); padding: 0; border: 0; border-radius: 8px; background: none; display: inline-flex; align-items: center; justify-self: start; align-self: flex-start; text-align: left; text-decoration: underline; text-decoration-color: var(--strong); text-underline-offset: 3px; cursor: pointer; }
+.ar-name:hover { text-decoration-color: var(--ink); }
 .ar-left { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .ar-filters { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .ar-search { flex: 0 1 320px; }

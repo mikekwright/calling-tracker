@@ -197,6 +197,22 @@ end
 $lockdown$;
 `,
   },
+  {
+    // On hold stops being a stage. A change keeps its stage and is, separately, on
+    // hold with a note. Calls still thinking it over go back to Schedule
+    // appointment; accepted-but-hold calls and releases go to Ready to announce.
+    // Only active changes are put on hold; the note is kept either way.
+    id: '003_on_hold_state',
+    sql: `
+alter table changes add column on_hold boolean not null default false;
+update changes
+   set stage = case when kind = 'call' and response = 'thinking' then 'schedule' else 'ready' end,
+       on_hold = (status = 'active')
+ where stage = 'hold';
+alter table changes drop constraint if exists changes_stage_check;
+alter table changes add constraint changes_stage_check check (stage in ('pray', 'schedule', 'ready', 'record', 'set_apart', 'complete'));
+`,
+  },
 ];
 
 /**

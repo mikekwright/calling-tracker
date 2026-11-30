@@ -68,14 +68,14 @@ export async function seed(db: Db, now = new Date()) {
   await to(7, megan2, 'schedule', 'bishop-hall');
   await recordResponse(at(2), { changeIds: megan2, outcome: 'accepted' });
 
-  // Response: still thinking about the call, while the release has been split off and is ready.
+  // On hold in Schedule appointment: still thinking about the call, while the release has been split off and is ready to announce.
   const emily = await call(12, 'emily-carter', 'yw-advisor', ['choir-director']);
   await to(10, emily, 'schedule', 'brother-reed');
-  await recordResponse(at(5), { changeIds: emily, outcome: 'thinking', note: 'Asked for a week to think it over' });
-  const emilyRelease = (await db.query<{ id: string }>(`select id from changes where person_id = 'emily-carter' and kind = 'release'`))[0].id;
-  await to(1, [emilyRelease], 'ready');
+  const emilyCall = (await db.query<{ id: string }>(`select id from changes where person_id = 'emily-carter' and kind = 'call'`))[0].id;
+  await recordResponse(at(5), { changeIds: [emilyCall], outcome: 'thinking', note: 'Asked for a week to think it over' });
+  await to(1, emily.filter((id) => id !== emilyCall), 'ready');
 
-  // Response: a release on hold until a replacement is ready.
+  // On hold in Ready to announce: a release waiting until a replacement is ready.
   const rachel = (await releaseOnly(at(8), { personId: 'rachel-pratt', assignmentIds: [await assignment('rachel-pratt', 'primary-teacher')] })).changeIds;
   await to(6, rachel, 'schedule', 'brother-stone');
   await recordResponse(at(4), { changeIds: rachel, outcome: 'hold', note: 'Hold until a new teacher is ready' });

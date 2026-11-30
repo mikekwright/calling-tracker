@@ -96,7 +96,7 @@ class MouseSensor extends PointerSensor {
 }
 
 type DropData = { stage: Stage; label: string } | { declined: true; label: string };
-const DROP_ORDER = ['pray', 'schedule', 'ready', 'hold', 'declined', 'record', 'set_apart', 'complete'];
+const DROP_ORDER = ['pray', 'schedule', 'ready', 'declined', 'record', 'set_apart', 'complete'];
 /** With the keyboard, arrow keys step from one drop target to the next instead of nudging by pixels. */
 let keyboardTarget: string | null = null;
 const coordinateGetter: KeyboardCoordinateGetter = (event, { context }) => {

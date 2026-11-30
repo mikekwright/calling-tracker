@@ -28,7 +28,6 @@ export interface PanelTarget {
 export const STAGE_OPTIONS: { stage: Stage; label: string }[] = [
   { stage: 'pray', label: 'Pray to confirm' },
   { stage: 'schedule', label: 'Schedule appointment' },
-  { stage: 'hold', label: 'Response · Hold' },
   { stage: 'ready', label: 'Response · Ready to announce' },
   { stage: 'record', label: 'Ready to record' },
   { stage: 'set_apart', label: 'Ready to set apart' },
@@ -40,7 +39,6 @@ export const DOCK_TARGETS: { stage: Stage; label: string }[] = [
   { stage: 'pray', label: 'Pray' },
   { stage: 'schedule', label: 'Schedule' },
   { stage: 'ready', label: 'Announce' },
-  { stage: 'hold', label: 'Hold' },
   { stage: 'record', label: 'Record' },
   { stage: 'set_apart', label: 'Set apart' },
   { stage: 'complete', label: 'Complete' },
@@ -99,8 +97,9 @@ export const stageLeader = (c: BoardChange) => {
 /** What the next-step button on a card does. */
 export type NextStep = { kind: 'response' } | { kind: 'advance'; label: string } | null;
 export function nextStep(card: CardData): NextStep {
+  // Changes on hold have no next step until they are taken off hold.
+  if (card.changes.every((c) => c.onHold)) return null;
   if (card.stage === 'schedule') return { kind: 'response' };
-  if (card.stage === 'hold' && card.changes.some((c) => c.kind === 'call' && c.response === 'thinking')) return { kind: 'response' };
   const names = [...new Set(card.changes.map((c) => c.nextStageName).filter((n): n is string => !!n))];
   return names.length ? { kind: 'advance', label: names.join(' / ') } : null;
 }

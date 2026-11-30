@@ -1,11 +1,11 @@
 'use client';
-// What happened at the visit: accepted, on hold or still thinking, or declined.
+// What happened at the visit: accepted, accepted but hold, still thinking, or declined.
 import { useId, useState } from 'react';
 import { api, useBoard, type Board, type BoardChange } from '../../ui/api';
 import { Avatar, Chip, Dialog, Icon } from '../../ui/components';
 import { firstName } from './model';
 
-export type ResponsePreset = 'accepted' | 'hold' | 'declined';
+export type ResponsePreset = 'accepted' | 'declined';
 type Choice = 'accepted' | 'later' | 'declined';
 
 export function ResponseDialog({ board, changes, preset, onClose }: { board: Board; changes: BoardChange[]; preset?: ResponsePreset; onClose: () => void }) {
@@ -13,10 +13,10 @@ export function ResponseDialog({ board, changes, preset, onClose }: { board: Boa
   const formId = useId();
   const person = changes[0];
   const [left, setLeft] = useState<string[]>([]);
-  const [choice, setChoice] = useState<Choice | null>(preset === 'hold' ? 'later' : (preset ?? null));
+  const [choice, setChoice] = useState<Choice | null>(preset ?? null);
   const [later, setLater] = useState<'hold' | 'thinking'>('hold');
   const [announceOn, setAnnounceOn] = useState(changes.find((c) => c.announceOn)?.announceOn ?? '');
-  const [note, setNote] = useState(changes.find((c) => c.holdNote)?.holdNote ?? '');
+  const [note, setNote] = useState('');
   const [reason, setReason] = useState('');
   /** Releases to cancel with a declined call. Their own are offered ticked; someone else's is their choice to add. */
   const [cancel, setCancel] = useState<Record<string, boolean>>({});
@@ -34,7 +34,7 @@ export function ResponseDialog({ board, changes, preset, onClose }: { board: Boa
 
   const outcome = choice === 'later' ? (calls.length ? later : 'hold') : choice;
   const submitLabel = outcome === 'accepted' ? 'Record as accepted' : outcome === 'hold' ? 'Record as on hold' : outcome === 'thinking' ? 'Record as still thinking' : outcome === 'declined' ? 'Record as declined' : 'Record response';
-  const blocked = !outcome || !selected.length || (outcome === 'declined' && !calls.length);
+  const blocked = !outcome || !selected.length || (outcome === 'declined' && !calls.length) || ((outcome === 'hold' || outcome === 'thinking') && !note.trim());
 
   async function submit() {
     if (blocked || busy) return;
@@ -45,7 +45,7 @@ export function ResponseDialog({ board, changes, preset, onClose }: { board: Boa
         ? await act(() => api('POST', 'changes/response', { changeIds, outcome, reason: reason.trim(), cancelChangeIds: tied.filter(cancels).map((c) => c.id) }), `Recorded that ${name} declined.`)
         : outcome === 'accepted'
           ? await act(() => api('POST', 'changes/response', { changeIds, outcome, announceOn }), `Recorded that ${name} accepted.`)
-          : await act(() => api('POST', 'changes/response', { changeIds, outcome, note: note.trim() }), outcome === 'thinking' ? `Recorded that ${name} is still thinking.` : 'Moved to Hold.');
+          : await act(() => api('POST', 'changes/response', { changeIds, outcome, note: note.trim() }), outcome === 'thinking' ? `Recorded that ${name} is still thinking. On hold in Schedule appointment.` : 'Moved to Ready to announce, on hold.');
     setBusy(false);
     if (ok) onClose();
   }
@@ -129,7 +129,7 @@ export function ResponseDialog({ board, changes, preset, onClose }: { board: Boa
               <input type="radio" name="outcome" checked={choice === 'later'} onChange={() => setChoice('later')} />
               <span className="stack" style={{ gap: 2 }}>
                 <strong>Accepted but hold, or still thinking</strong>
-                <span className="sub">Goes to Hold with a note.</span>
+                <span className="sub">Goes on hold with a note. Nothing can change until it is taken off hold.</span>
               </span>
             </label>
             {choice === 'later' ? (
@@ -139,17 +139,17 @@ export function ResponseDialog({ board, changes, preset, onClose }: { board: Boa
                     <legend className="visually-hidden">Which one</legend>
                     <label className="check">
                       <input type="radio" name="later" checked={later === 'hold'} onChange={() => setLater('hold')} />
-                      <span>Accepted, but waiting to announce</span>
+                      <span>Accepted, but hold (goes to Ready to announce, on hold)</span>
                     </label>
                     <label className="check">
                       <input type="radio" name="later" checked={later === 'thinking'} onChange={() => setLater('thinking')} />
-                      <span>Still thinking about it</span>
+                      <span>Still thinking about it (stays in Schedule appointment, on hold)</span>
                     </label>
                   </fieldset>
                 ) : null}
                 <div className="field">
-                  <label htmlFor={`${formId}-note`}>Note (shown on the card)</label>
-                  <input id={`${formId}-note`} className="input" maxLength={300} placeholder="Hold until a replacement is ready" value={note} onChange={(e) => setNote(e.target.value)} />
+                  <label htmlFor={`${formId}-note`}>Why is this on hold? (shown on the card)</label>
+                  <input id={`${formId}-note`} className="input" required maxLength={300} placeholder="Hold until a replacement is ready" value={note} onChange={(e) => setNote(e.target.value)} />
                 </div>
               </div>
             ) : null}

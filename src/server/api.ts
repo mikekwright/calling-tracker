@@ -8,7 +8,7 @@ import { addCalling, addLeader, addOrganization, addPerson, addPersonNote, endAs
 import { RuleError } from '@/domain/errors';
 import { applyImport, exportWard, previewImport } from '@/domain/transfer';
 import { STAGES, type Ctx } from '@/domain/types';
-import { advance, cancelChange, leaveVacant, moveChanges, openCalling, propose, recordResponse, releaseOnly, restoreOpening, selectProposal, updateChange, withdrawProposal } from '@/domain/workflow';
+import { advance, cancelChange, leaveVacant, moveChanges, openCalling, propose, putOnHold, recordResponse, releaseOnly, restoreOpening, selectProposal, takeOffHold, updateChange, withdrawProposal } from '@/domain/workflow';
 import { allows, authMode, authenticate, type Role, type User } from './auth';
 import { authRoutes } from './passkeys';
 
@@ -81,9 +81,11 @@ const routes: Route[] = [
       updateChange(
         c.ctx,
         c.params.id,
-        await c.body(z.object({ scheduleLeaderId: nullableId, recordLeaderId: nullableId, setApartLeaderId: nullableId, appointmentAt: text(100).optional(), announceOn: day.optional(), note: text().optional(), holdNote: text().optional() })),
+        await c.body(z.object({ scheduleLeaderId: nullableId, recordLeaderId: nullableId, setApartLeaderId: nullableId, appointmentAt: text(100).optional(), announceOn: day.optional(), note: text().optional() })),
       ),
   ],
+  ['POST', 'changes/hold', 'editor', async (c) => putOnHold(c.ctx, await c.body(z.object({ changeIds: ids, note: text(300) })))],
+  ['POST', 'changes/unhold', 'editor', async (c) => takeOffHold(c.ctx, await c.body(z.object({ changeIds: ids, note: text(300) })))],
   ['POST', 'changes/:id/cancel', 'editor', (c) => cancelChange(c.ctx, c.params.id)],
 
   ['POST', 'organizations', 'admin', async (c) => addOrganization(c.ctx, await c.body(z.object({ name: text(200) })))],

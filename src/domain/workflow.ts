@@ -19,6 +19,11 @@ async function loadChanges(db: Db, ids: string[]): Promise<Loaded[]> {
 
 const label = (c: Loaded) => `${c.person_name}'s ${c.kind === 'call' ? 'call as' : 'release as'} ${c.calling_title}`;
 
+/** A change on hold cannot be changed in any way until it is taken off hold. */
+function refuseIfOnHold(c: Loaded) {
+  if (c.on_hold) throw new RuleError('ON_HOLD', `${label(c)} is on hold. Take it off hold first.`, 409);
+}
+
 async function holders(db: Db, callingId: string) {
   return db.query<{ id: string; person_id: string; name: string }>(
     'select a.id, a.person_id, p.name from assignments a join people p on p.id = a.person_id where a.calling_id = $1 and a.ended_on is null order by p.name',
@@ -233,8 +238,6 @@ function forwardTargets(c: Loaded): Stage[] {
     case 'pray':
       return ['schedule'];
     case 'schedule':
-      return ['hold', 'ready'];
-    case 'hold':
       return ['ready'];
     case 'ready':
       return ['record'];
@@ -248,7 +251,7 @@ function forwardTargets(c: Loaded): Stage[] {
 }
 
 export function nextStage(c: Pick<ChangeRow, 'stage' | 'kind' | 'response'>): Stage | null {
-  if (c.stage === 'schedule') return c.kind === 'release' || c.response === 'accepted' ? 'ready' : c.response === 'thinking' ? 'hold' : null;
+  if (c.stage === 'schedule') return c.kind === 'release' || c.response === 'accepted' ? 'ready' : null;
   return forwardTargets(c as Loaded)[0] ?? null;
 }
 
@@ -289,6 +292,7 @@ async function moveOne(ctx: Ctx, c: Loaded, input: MoveInput, warnings: string[]
   const { db } = ctx;
   const target = input.stage;
   if (c.status !== 'active' && c.status !== 'done') throw new RuleError('NOT_ACTIVE', `${label(c)} is no longer on the board.`);
+  refuseIfOnHold(c);
   const from = c.stage;
   const set: Record<string, unknown> = {};
   const forward = STAGE_RANK[target] > STAGE_RANK[from];
@@ -298,7 +302,6 @@ async function moveOne(ctx: Ctx, c: Loaded, input: MoveInput, warnings: string[]
     if (!forwardTargets(c).includes(target)) {
       if (target === 'set_apart' && c.kind === 'release') throw new RuleError('RELEASE_NO_SET_APART', `${label(c)} is a release, and releases are not set apart. Move it to Complete once it is recorded.`);
       if (target === 'complete' && c.kind === 'call' && from === 'record') throw new RuleError('NEEDS_SET_APART', `${label(c)} has to be set apart before it is complete.`);
-      if (target === 'record' && from === 'hold') throw new RuleError('NOT_READY', `${label(c)} is on hold. Move it to Ready to announce first.`);
       const next = forwardTargets(c)[0];
       throw new RuleError('ONE_STEP', `${label(c)} is in ${STAGE_NAMES[from]}. The next step is ${next ? STAGE_NAMES[next] : 'none'}, not ${STAGE_NAMES[target]}.`);
     }
@@ -306,9 +309,9 @@ async function moveOne(ctx: Ctx, c: Loaded, input: MoveInput, warnings: string[]
   if (target === 'schedule' && (forward || input.leaderId !== undefined)) {
     set.schedule_leader_id = await requireLeader(db, input.leaderId ?? c.schedule_leader_id, 'calling', `Choose who will meet with ${c.person_name} before moving to Schedule appointment.`);
   }
-  if ((target === 'hold' || target === 'ready') && !backward && c.kind === 'call') {
+  if (target === 'ready' && !backward && c.kind === 'call') {
     if (!c.response) throw new RuleError('NEEDS_RESPONSE', `Record how the visit with ${c.person_name} went before moving ${label(c)}.`);
-    if (target === 'ready' && c.response === 'thinking') throw new RuleError('THINKING', `${c.person_name} is still thinking about ${c.calling_title}. Record the answer first.`);
+    if (c.response === 'thinking') throw new RuleError('THINKING', `${c.person_name} is still thinking about ${c.calling_title}. Record the answer first.`);
   }
   if (target === 'record' && (forward || input.leaderId !== undefined)) {
     set.record_leader_id = await requireLeader(db, input.leaderId ?? c.record_leader_id, 'recording', `Choose who will record ${label(c)} before moving to Ready to record.`);
@@ -318,7 +321,7 @@ async function moveOne(ctx: Ctx, c: Loaded, input: MoveInput, warnings: string[]
     set.set_apart_leader_id = await requireLeader(db, input.leaderId ?? c.set_apart_leader_id, 'calling', `Choose who will set ${c.person_name} apart before moving to Ready to set apart.`);
   }
   if (input.appointmentAt !== undefined && target === 'schedule') set.appointment_at = input.appointmentAt;
-  if (input.announceOn !== undefined && (target === 'ready' || target === 'hold')) set.announce_on = input.announceOn;
+  if (input.announceOn !== undefined && target === 'ready') set.announce_on = input.announceOn;
 
   if (target === 'complete' && from !== 'complete') {
     set.assignment_id = await applyCompletion(ctx, c);
@@ -330,10 +333,7 @@ async function moveOne(ctx: Ctx, c: Loaded, input: MoveInput, warnings: string[]
     set.status = 'active';
     set.completed_at = null;
   }
-  if (backward && STAGE_RANK[target] <= STAGE_RANK.schedule) {
-    set.response = null;
-    set.hold_note = '';
-  }
+  if (backward && STAGE_RANK[target] <= STAGE_RANK.schedule) set.response = null;
 
   // A replacement moving ahead of the person they replace is allowed, but flagged.
   if (c.kind === 'call' && !c.multiple && (target === 'ready' || target === 'record') && !backward) {
@@ -345,7 +345,7 @@ async function moveOne(ctx: Ctx, c: Loaded, input: MoveInput, warnings: string[]
     );
     for (const h of behind) {
       if (!h.stage) warnings.push(`${h.name} is still serving as ${c.calling_title} and has no release on the board.`);
-      else if (STAGE_RANK[h.stage] < STAGE_RANK[target] || (target === 'ready' && h.stage === 'hold')) warnings.push(`${h.name}'s release as ${c.calling_title} is still in ${STAGE_NAMES[h.stage]}.`);
+      else if (STAGE_RANK[h.stage] < STAGE_RANK[target]) warnings.push(`${h.name}'s release as ${c.calling_title} is still in ${STAGE_NAMES[h.stage]}.`);
     }
   }
 
@@ -381,6 +381,7 @@ export async function advance(ctx: Ctx, input: Omit<MoveInput, 'stage'>): Promis
     const t = { ...ctx, db };
     const warnings: string[] = [];
     for (const c of await loadChanges(db, input.changeIds)) {
+      refuseIfOnHold(c);
       const stage = nextStage(c);
       if (!stage) {
         if (c.stage === 'schedule') throw new RuleError('NEEDS_RESPONSE', `Record how the visit with ${c.person_name} went before moving ${label(c)}.`);
@@ -396,7 +397,9 @@ export async function advance(ctx: Ctx, input: Omit<MoveInput, 'stage'>): Promis
 
 export interface ResponseInput {
   changeIds: string[];
+  /** accepted → Ready to announce; hold (accepted, but hold) → Ready to announce, on hold; thinking → stays in Schedule appointment, on hold. */
   outcome: 'accepted' | 'hold' | 'thinking' | 'declined';
+  /** Why it is on hold. Required for hold and thinking. */
   note?: string;
   announceOn?: string;
   /** Required for declined. Saved on the person's record. */
@@ -418,6 +421,8 @@ async function cancelRelease(ctx: Ctx, c: Loaded, why: string) {
   await log(ctx, 'release.cancel', `Cancelled ${label(c)}${why}`, { changeId: c.id, personId: c.person_id, callingId: c.calling_id });
 }
 
+const holdEvent = (ctx: Ctx, c: Loaded, note: string) => log(ctx, 'change.hold', `Put ${label(c)} on hold: ${note}`, { changeId: c.id, personId: c.person_id, callingId: c.calling_id });
+
 export async function recordResponse(ctx: Ctx, input: ResponseInput): Promise<{ warnings: string[] }> {
   return ctx.db.tx(async (db) => {
     const t = { ...ctx, db };
@@ -425,7 +430,8 @@ export async function recordResponse(ctx: Ctx, input: ResponseInput): Promise<{ 
     const warnings: string[] = [];
     for (const c of changes) {
       if (c.status !== 'active') throw new RuleError('NOT_ACTIVE', `${label(c)} is no longer on the board.`);
-      if (!['schedule', 'hold', 'ready'].includes(c.stage)) throw new RuleError('TOO_EARLY', `${label(c)} is in ${STAGE_NAMES[c.stage]}. A response is recorded after the appointment.`);
+      refuseIfOnHold(c);
+      if (!['schedule', 'ready'].includes(c.stage)) throw new RuleError('TOO_EARLY', `${label(c)} is in ${STAGE_NAMES[c.stage]}. A response is recorded after the appointment.`);
     }
     const calls = changes.filter((c) => c.kind === 'call');
 
@@ -451,6 +457,7 @@ export async function recordResponse(ctx: Ctx, input: ResponseInput): Promise<{ 
         const groups = new Set(calls.map((c) => c.group_id));
         for (const r of await loadChanges(db, cancelIds)) {
           if (r.kind !== 'release' || r.status !== 'active' || !groups.has(r.group_id)) throw new RuleError('BAD_CANCEL', `${label(r)} is not a release tied to this call.`);
+          refuseIfOnHold(r);
           await cancelRelease(t, r, ' along with the declined call');
         }
       }
@@ -458,28 +465,78 @@ export async function recordResponse(ctx: Ctx, input: ResponseInput): Promise<{ 
     }
 
     if (input.outcome === 'thinking' && !calls.length) throw new RuleError('NO_CALL', 'Only a call can be waiting on an answer.');
-    const stage: Stage = input.outcome === 'accepted' ? 'ready' : 'hold';
+    const onHold = input.outcome !== 'accepted';
+    const holdNote = onHold ? String(input.note ?? '').trim() : '';
+    if (onHold && !holdNote) throw new RuleError('REQUIRED', 'Say why this is on hold. The note is shown on the card.');
+    const stage: Stage = input.outcome === 'thinking' ? 'schedule' : 'ready';
     for (const c of changes) {
       const response = c.kind === 'call' ? (input.outcome === 'thinking' ? 'thinking' : 'accepted') : null;
-      const holdNote = stage === 'hold' ? (input.note ?? '') : '';
       const announceOn = input.announceOn ?? c.announce_on;
       // A release already in that stage with nothing new to save is left alone.
-      if (c.kind === 'release' && c.stage === stage && holdNote === c.hold_note && announceOn === c.announce_on) continue;
-      await db.query('update changes set response = $2, hold_note = $3, announce_on = $4, stage = $5, stage_since = $6, updated_at = $7 where id = $1', [
+      if (c.kind === 'release' && !onHold && c.stage === stage && announceOn === c.announce_on) continue;
+      await db.query('update changes set response = $2, on_hold = $3, hold_note = $4, announce_on = $5, stage = $6, stage_since = $7, updated_at = $8 where id = $1', [
         c.id,
         response,
+        onHold,
         holdNote,
         announceOn,
         stage,
         c.stage === stage ? c.stage_since : ctx.now,
         ctx.now,
       ]);
-      const what = input.outcome === 'accepted' ? 'accepted' : input.outcome === 'thinking' ? 'still thinking' : 'accepted, on hold';
-      if (c.kind === 'call') await log(t, 'call.response', `${c.person_name} on ${c.calling_title}: ${what}`, { changeId: c.id, personId: c.person_id, callingId: c.calling_id });
-      else if (c.stage !== stage) await log(t, 'change.move', `Moved ${label(c)} from ${STAGE_NAMES[c.stage]} to ${STAGE_NAMES[stage]}`, { changeId: c.id, personId: c.person_id, callingId: c.calling_id });
-      else await log(t, 'change.update', `Updated details on ${label(c)}`, { changeId: c.id, personId: c.person_id, callingId: c.calling_id });
+      const refs = { changeId: c.id, personId: c.person_id, callingId: c.calling_id };
+      const what = input.outcome === 'accepted' ? 'accepted' : input.outcome === 'thinking' ? 'still thinking' : 'accepted, but hold';
+      if (c.kind === 'call') await log(t, 'call.response', `${c.person_name} on ${c.calling_title}: ${what}`, refs);
+      else if (c.stage !== stage) await log(t, 'change.move', `Moved ${label(c)} from ${STAGE_NAMES[c.stage]} to ${STAGE_NAMES[stage]}`, refs);
+      else if (!onHold) await log(t, 'change.update', `Updated details on ${label(c)}`, refs);
+      if (onHold) await holdEvent(t, c, holdNote);
     }
     return { warnings };
+  });
+}
+
+// ---------- on hold ----------
+
+export interface HoldInput {
+  changeIds: string[];
+  /** Required: why it goes on hold, or what changed when it comes off. */
+  note: string;
+}
+
+/** Puts changes on hold. They keep their stage, and nothing about them can change until they are taken off hold. */
+export async function putOnHold(ctx: Ctx, input: HoldInput) {
+  return ctx.db.tx(async (db) => {
+    const t = { ...ctx, db };
+    const note = String(input.note ?? '').trim();
+    if (!note) throw new RuleError('REQUIRED', 'Say why this is on hold. The note is shown on the card.');
+    const changes = await loadChanges(db, input.changeIds);
+    for (const c of changes) {
+      if (c.status === 'done' || c.stage === 'complete') throw new RuleError('COMPLETE', `${label(c)} is complete, so it cannot be put on hold.`);
+      if (c.status !== 'active') throw new RuleError('NOT_ACTIVE', `${label(c)} is no longer on the board.`);
+      if (c.on_hold) throw new RuleError('ON_HOLD', `${label(c)} is already on hold.`, 409);
+    }
+    for (const c of changes) {
+      await db.query('update changes set on_hold = true, hold_note = $2, updated_at = $3 where id = $1', [c.id, note, ctx.now]);
+      await holdEvent(t, c, note);
+    }
+  });
+}
+
+/** Takes changes off hold. They stay in their stage and can be moved and changed again. */
+export async function takeOffHold(ctx: Ctx, input: HoldInput) {
+  return ctx.db.tx(async (db) => {
+    const t = { ...ctx, db };
+    const note = String(input.note ?? '').trim();
+    if (!note) throw new RuleError('REQUIRED', 'Say what changed. The note is kept in the history.');
+    const changes = await loadChanges(db, input.changeIds);
+    for (const c of changes) {
+      if (c.status !== 'active') throw new RuleError('NOT_ACTIVE', `${label(c)} is no longer on the board.`);
+      if (!c.on_hold) throw new RuleError('NOT_ON_HOLD', `${label(c)} is not on hold.`, 409);
+    }
+    for (const c of changes) {
+      await db.query("update changes set on_hold = false, hold_note = '', updated_at = $2 where id = $1", [c.id, ctx.now]);
+      await log(t, 'change.unhold', `Took ${label(c)} off hold: ${note}`, { changeId: c.id, personId: c.person_id, callingId: c.calling_id });
+    }
   });
 }
 
@@ -488,10 +545,11 @@ export async function recordResponse(ctx: Ctx, input: ResponseInput): Promise<{ 
 export async function updateChange(
   ctx: Ctx,
   id: string,
-  input: { scheduleLeaderId?: string | null; recordLeaderId?: string | null; setApartLeaderId?: string | null; appointmentAt?: string; announceOn?: string; note?: string; holdNote?: string },
+  input: { scheduleLeaderId?: string | null; recordLeaderId?: string | null; setApartLeaderId?: string | null; appointmentAt?: string; announceOn?: string; note?: string },
 ) {
   const c = (await loadChanges(ctx.db, [id]))[0];
   if (c.status !== 'active') throw new RuleError('NOT_ACTIVE', `${label(c)} is no longer on the board.`);
+  refuseIfOnHold(c);
   const set: Record<string, unknown> = {};
   if (input.scheduleLeaderId !== undefined) set.schedule_leader_id = input.scheduleLeaderId ? await requireLeader(ctx.db, input.scheduleLeaderId, 'calling', '') : null;
   if (input.recordLeaderId !== undefined) set.record_leader_id = input.recordLeaderId ? await requireLeader(ctx.db, input.recordLeaderId, 'recording', '') : null;
@@ -499,7 +557,6 @@ export async function updateChange(
   if (input.appointmentAt !== undefined) set.appointment_at = input.appointmentAt;
   if (input.announceOn !== undefined) set.announce_on = input.announceOn;
   if (input.note !== undefined) set.note = input.note;
-  if (input.holdNote !== undefined) set.hold_note = input.holdNote;
   if (!Object.keys(set).length) return;
   set.updated_at = ctx.now;
   const cols = Object.keys(set);
@@ -513,6 +570,7 @@ export async function cancelChange(ctx: Ctx, id: string) {
     const t = { ...ctx, db };
     const c = (await loadChanges(db, [id]))[0];
     if (c.status !== 'active') throw new RuleError('NOT_ACTIVE', `${label(c)} is no longer on the board.`);
+    refuseIfOnHold(c);
     if (c.kind === 'release') return cancelRelease(t, c, '');
     await db.query("update changes set status = 'cancelled', updated_at = $2 where id = $1", [id, ctx.now]);
     if (c.proposal_id) await db.query("update proposals set status = 'proposed', updated_at = $2 where id = $1", [c.proposal_id, ctx.now]);

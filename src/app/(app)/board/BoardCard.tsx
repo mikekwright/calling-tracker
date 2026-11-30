@@ -13,9 +13,9 @@ function CardFacts({ card, all }: { card: CardData; all: BoardChange[] }) {
   const { changes, stage } = card;
   const leaders = unique(changes.map((c) => stageLeader(c)?.name).filter((n): n is string => !!n));
   const appointments = stage === 'schedule' ? unique(changes.map((c) => c.appointmentAt).filter(Boolean)) : [];
-  const announce = stage === 'ready' || stage === 'hold' || stage === 'record' ? unique(changes.map((c) => c.announceOn).filter(Boolean)) : [];
-  const thinking = changes.find((c) => c.response === 'thinking');
-  const holdNotes = stage === 'hold' ? unique(changes.map((c) => c.holdNote).filter(Boolean)) : [];
+  const announce = stage === 'ready' || stage === 'record' ? unique(changes.map((c) => c.announceOn).filter(Boolean)) : [];
+  const thinking = changes.find((c) => c.response === 'thinking' && !c.onHold);
+  const holdNotes = unique(changes.filter((c) => c.onHold).map((c) => c.holdNote));
   const elsewhere = alsoIn(card, all);
   const daysLeft = changes.map((c) => c.daysLeft).filter((d): d is number => d !== null);
   const when = [...appointments, ...(leaders.length ? announce.map(dayLabel) : [])];
@@ -40,7 +40,9 @@ function CardFacts({ card, all }: { card: CardData; all: BoardChange[] }) {
       )) : null}
       {thinking ? <Badge>Thinking · {plural(thinking.daysInStage, 'day')}</Badge> : null}
       {holdNotes.map((n) => (
-        <Badge key={n}>{n}</Badge>
+        <Badge key={n} warn>
+          On hold: {n}
+        </Badge>
       ))}
       {card.view === 'person'
         ? changes.map((c) =>
@@ -141,12 +143,12 @@ export function BoardCard({ card, phone }: { card: CardData; phone: boolean }) {
       {step || phone ? (
         <div className="bd-card-actions" data-own>
           {step?.kind === 'advance' ? (
-            <button type="button" className="btn soft grow bd-wrap" onClick={() => void advance(card.changes)} aria-label={`Move ${card.title} to ${step.label}`}>
+            <button type="button" className="btn soft grow bd-wrap" onClick={() => void advance(card.changes.filter((c) => !c.onHold))} aria-label={`Move ${card.title} to ${step.label}`}>
               <span>{step.label}</span>
               <Icon name="right" />
             </button>
           ) : step?.kind === 'response' ? (
-            <button type="button" className="btn soft grow bd-wrap" onClick={() => respond(card.changes, undefined, card)} aria-label={`Record response for ${card.title}`}>
+            <button type="button" className="btn soft grow bd-wrap" onClick={() => respond(card.changes.filter((c) => !c.onHold), undefined, card)} aria-label={`Record response for ${card.title}`}>
               <span>Record response</span>
               <Icon name="right" />
             </button>

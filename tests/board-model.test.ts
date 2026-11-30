@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db/adapter';
 import { getBoard } from '@/domain/board';
 import { seed } from '@/domain/seed';
-import { ORG_PALETTE, cardTitle, cardsIn, laneHas, nextStep, orgColour, orgColours, stageOptions, IN_PROGRESS, LANES } from '@/app/(app)/board/model';
+import { ORG_PALETTE, cardTitle, cardsIn, laneHas, nextLaneView, nextStep, orgColour, orgColours, stageOptions, IN_PROGRESS, LANES } from '@/app/(app)/board/model';
 import { freshDb } from './helpers';
 
 const NOW = new Date('2026-11-30T12:00:00Z');
@@ -108,5 +108,20 @@ describe('board model', () => {
       if (a.s < 0.25 || b.s < 0.25) return;
       expect(hueGap(a.h, b.h), `${hex} and ${next} are too alike`).toBeGreaterThanOrEqual(60);
     });
+  });
+});
+
+describe('closing and opening the lanes', () => {
+  it('closes the clicked lane and gives the other the full height', () => {
+    expect(nextLaneView('both', 'call')).toBe('release');
+    expect(nextLaneView('both', 'release')).toBe('call');
+  });
+  it('never closes both: clicking the open lane closes it and opens the other', () => {
+    expect(nextLaneView('release', 'release')).toBe('call');
+    expect(nextLaneView('call', 'call')).toBe('release');
+  });
+  it('clicking the closed lane brings back the even split', () => {
+    expect(nextLaneView('release', 'call')).toBe('both');
+    expect(nextLaneView('call', 'release')).toBe('both');
   });
 });

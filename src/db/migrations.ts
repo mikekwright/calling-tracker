@@ -213,6 +213,16 @@ alter table changes drop constraint if exists changes_stage_check;
 alter table changes add constraint changes_stage_check check (stage in ('pray', 'schedule', 'ready', 'record', 'set_apart', 'complete'));
 `,
   },
+  {
+    // A person can be hidden from "Members in need" (people without a calling) until
+    // someone shows them again. Both need a note; the note of the latest hide is kept
+    // here, and every hide and show is in the history with its note.
+    id: '004_people_hidden_from_need',
+    sql: `
+alter table people add column hidden_from_need boolean not null default false;
+alter table people add column hidden_note text not null default '';
+`,
+  },
 ];
 
 /**

@@ -126,6 +126,34 @@ export class Reply {
   ) {}
 }
 
+const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+
+/**
+ * Whether a browser's Origin header names this site.
+ *
+ * With ORIGIN set, that is the site and nothing else passes, whatever the request's Host or
+ * forwarded headers say. Without it, the page must be on the host the browser addressed: the
+ * Host header, which a page on another site cannot choose. (The request URL alone is not
+ * enough: the development server writes it with "localhost" even when the browser is on
+ * 127.0.0.1.) Forwarded headers are never read. A Host that differs from the server's own
+ * address only counts when it is this machine (localhost, 127.0.0.1, ::1), so another
+ * site's name pointed at this server does not become this site. A hosted copy sets ORIGIN.
+ */
+function isOwnOrigin(origin: string, req: Request, url: URL): boolean {
+  const configured = (process.env.ORIGIN?.trim() || '').replace(/\/+$/, '');
+  if (configured) return origin === configured;
+  if (origin === url.origin) return true;
+  const host = req.headers.get('host')?.trim().toLowerCase();
+  if (!host || origin !== `${url.protocol}//${host}`) return false;
+  let name: string;
+  try {
+    name = new URL(origin).hostname;
+  } catch {
+    return false;
+  }
+  return LOOPBACK_HOSTS.includes(name);
+}
+
 export async function handle(req: Request, path: string[], dbOverride?: Db): Promise<Response> {
   try {
     const url = new URL(req.url);
@@ -144,7 +172,7 @@ export async function handle(req: Request, path: string[], dbOverride?: Db): Pro
     // State-changing requests must come from this site's own pages.
     if (req.method !== 'GET') {
       const origin = req.headers.get('origin');
-      if (origin && origin !== url.origin && origin !== process.env.ORIGIN) return fail(403, 'ORIGIN', 'That request came from another site.');
+      if (origin && !isOwnOrigin(origin, req, url)) return fail(403, 'ORIGIN', 'That request came from another site.');
     }
     const db = dbOverride ?? (await getDb());
     const now = new Date();

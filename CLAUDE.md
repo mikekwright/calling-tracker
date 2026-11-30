@@ -92,6 +92,6 @@ Calling Tracker: a board for a ward's calling changes, from proposal to complete
 - Controls are at least 44 px and work with keyboard, mouse and touch. Desktop, tablet and phone are equal.
 
 ### Commands
-- `npm run dev` – local server on an in-process database in `.data/` (`SEED=1 AUTH_MODE=dev npm run dev` for sample data).
+- `npm run dev` – local server on an in-process database kept outside the project, in `~/.local/state/calling-tracker/<checkout>/pglite` (`PGLITE_DIR` overrides; `SEED=1 AUTH_MODE=dev npm run dev` for sample data). Works at `localhost` and `127.0.0.1`.
 - `npm test`, `npm run typecheck`, `npm run build`.
 - `nix run` – local Postgres with sample data; `nix develop` – tools.

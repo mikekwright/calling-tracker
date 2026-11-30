@@ -1,5 +1,7 @@
 node_modules/
 .next/
+# The in-process database now lives outside the project (see README); this covers
+# folders left by older checkouts and a PGLITE_DIR pointed here.
 .data/
 result
 result-*

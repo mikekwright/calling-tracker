@@ -3,6 +3,7 @@
 //   - `pg` against a real server when DATABASE_URL is set (local Postgres, Supabase)
 //   - PGlite, an in-process Postgres, otherwise (tests and zero-setup local runs)
 
+import { mkdir } from 'node:fs/promises';
 import { pgConnection } from './connection';
 
 export type Row = Record<string, any>;
@@ -47,6 +48,8 @@ export async function openPg(connectionString: string): Promise<Db> {
 
 export async function openPglite(dataDir?: string): Promise<Db> {
   const { PGlite } = await import('@electric-sql/pglite');
+  // PGlite makes the last folder itself but not the ones above it.
+  if (dataDir && !/^[a-z]+:\/\//.test(dataDir)) await mkdir(dataDir, { recursive: true });
   const lite = dataDir ? new PGlite(dataDir) : new PGlite();
   await lite.waitReady;
   type Runner = { query: (sql: string, params?: any[]) => Promise<{ rows: unknown[] }> };

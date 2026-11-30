@@ -1,6 +1,7 @@
 'use client';
 // Small shared pieces. Keep screen-specific layout in the screen's own folder.
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
+import { ToastSlot } from './toasts';
 import type { Seat } from '@/domain/types';
 
 const PATHS = {
@@ -103,13 +104,73 @@ function useEscape(onClose: () => void) {
   }, [onClose]);
 }
 
-/** Centred on desktop and tablet, full screen on a phone. */
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const radioGroup = (el: Element) => (el instanceof HTMLInputElement && el.type === 'radio' && el.name ? el.name : null);
+/** The places Tab stops inside `root`, in order. A group of radio buttons is one stop, as it is for the browser. */
+function tabStops(root: HTMLElement) {
+  const all = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getClientRects().length > 0);
+  const chosen = new Set(all.filter((el) => radioGroup(el) && (el as HTMLInputElement).checked).map(radioGroup));
+  return all.filter((el) => !radioGroup(el) || (el as HTMLInputElement).checked || !chosen.has(radioGroup(el)));
+}
+const sameStop = (a: Element | null, b: Element) => a === b || (!!a && !!radioGroup(a) && radioGroup(a) === radioGroup(b));
+/** The dialog on top, when several are open. */
+const topDialog = () => [...document.querySelectorAll<HTMLElement>('.dialog[aria-modal="true"]')].pop() ?? null;
+
+/**
+ * Keeps the keyboard inside `ref` while `active()` says so: Tab from the last control goes to the
+ * first, Shift+Tab from the first goes to the last, and focus that lands outside is brought back.
+ */
+function useFocusTrap(ref: RefObject<HTMLElement | null>, active: (el: HTMLElement) => boolean) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const root = ref.current;
+      if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey || !root || !active(root)) return;
+      const stops = tabStops(root);
+      const at = document.activeElement;
+      const outside = !at || !root.contains(at) || at === root;
+      const first = stops[0];
+      const last = stops[stops.length - 1];
+      let to: HTMLElement | undefined;
+      if (!stops.length) to = root;
+      else if (e.shiftKey && (outside || sameStop(at, first))) to = last;
+      else if (!e.shiftKey && (outside || sameStop(at, last))) to = first;
+      if (!to) return;
+      e.preventDefault();
+      to.focus();
+    };
+    // A safety net for focus that arrives some other way (a control that went away, a script).
+    const onFocus = (e: FocusEvent) => {
+      const root = ref.current;
+      if (root && active(root) && e.target instanceof Node && !root.contains(e.target)) (tabStops(root)[0] ?? root).focus();
+    };
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('focusin', onFocus);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('focusin', onFocus);
+    };
+  }, [ref, active]);
+}
+const isTopDialog = (el: HTMLElement) => topDialog() === el;
+/** The side panel covers the whole screen on a phone, so there it holds the keyboard like a dialog does. */
+const isFullScreenPanel = (el: HTMLElement) => !topDialog() && el.getBoundingClientRect().width >= window.innerWidth;
+
+/** Centred on desktop and tablet, full screen on a phone. Tab stays inside it; closing puts the keyboard back where it was. */
 export function Dialog({ title, onClose, children, footer, width }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; width?: number }) {
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
   useEscape(onClose);
+  useFocusTrap(ref, isTopDialog);
   useEffect(() => {
-    ref.current?.focus();
+    const at = document.activeElement;
+    if (at instanceof HTMLElement && at !== document.body && !ref.current?.contains(at)) opener.current = at;
+    if (!ref.current?.contains(at)) ref.current?.focus();
+    return () => {
+      // Only when nothing else has taken the keyboard already (the board puts it back itself).
+      const el = opener.current;
+      if (el?.isConnected && (!document.activeElement || document.activeElement === document.body)) el.focus();
+    };
   }, []);
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -123,7 +184,11 @@ export function Dialog({ title, onClose, children, footer, width }: { title: str
           </button>
         </div>
         <div className="dialog-body">{children}</div>
-        {footer ? <div className="dialog-foot">{footer}</div> : null}
+        {/* Messages raised while the dialog is open show here, above its buttons, never over them. */}
+        <div className="dialog-tail">
+          <ToastSlot level={2} />
+          {footer ? <div className="dialog-foot">{footer}</div> : null}
+        </div>
       </div>
     </div>
   );
@@ -132,9 +197,11 @@ export function Dialog({ title, onClose, children, footer, width }: { title: str
 /** Beside the content on desktop and tablet, full screen on a phone. */
 export function SidePanel({ title, subtitle, onClose, children }: { title: string; subtitle?: ReactNode; onClose: () => void; children: ReactNode }) {
   const id = useId();
+  const ref = useRef<HTMLElement>(null);
   useEscape(onClose);
+  useFocusTrap(ref, isFullScreenPanel);
   return (
-    <aside className="sidepanel" role="dialog" aria-labelledby={id}>
+    <aside className="sidepanel" role="dialog" aria-labelledby={id} ref={ref}>
       <div className="dialog-head">
         <div className="stack" style={{ gap: 4 }}>
           <h2 id={id} style={{ fontSize: 24 }}>
@@ -147,6 +214,7 @@ export function SidePanel({ title, subtitle, onClose, children }: { title: strin
         </button>
       </div>
       <div className="sidepanel-body">{children}</div>
+      <ToastSlot level={1} />
     </aside>
   );
 }

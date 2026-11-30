@@ -24,7 +24,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { COLUMNS } from '@/domain/stages';
 import type { Stage } from '@/domain/types';
 import { useBoard, type Board, type BoardOpening } from '../../ui/api';
-import { Icon, SeatMark, plural } from '../../ui/components';
+import { Badge, Icon, SeatMark, plural } from '../../ui/components';
 import { BoardActions, useActions } from './actions';
 import { BoardCard, CardGhost } from './BoardCard';
 import { CardPanel } from './CardPanel';
@@ -230,10 +230,21 @@ function openingSeat(o: BoardOpening, today: string) {
   return <SeatMark seat="open">Open · {ageLabel(o.createdAt, today)}</SeatMark>;
 }
 
+/** Open again because the person called to it declined. */
+const returned = (o: BoardOpening) => o.proposals.some((p) => p.status === 'declined');
+
 function StartColumn({ id, board, limit, phone, loading }: { id: string; board: Board | null; limit: number; phone: boolean; loading: boolean }) {
   const name = START_COLUMNS.find((c) => c.id === id)?.name ?? '';
   const total = id === 'open' ? (board?.openings.length ?? 0) : (board?.peopleWithoutCalling.length ?? 0);
-  const more = Math.max(0, total - limit);
+  const [all, setAll] = useState(false);
+  // A calling that came back after a declined call goes first, and is always in view:
+  // otherwise it can sit under "N more" and look as if the decline did not put it back.
+  const openings = useMemo(() => {
+    const list = board?.openings ?? [];
+    return [...list.filter(returned), ...list.filter((o) => !returned(o))];
+  }, [board]);
+  const shown = all ? Infinity : id === 'open' ? Math.max(limit, openings.filter(returned).length) : limit;
+  const more = Math.max(0, total - shown);
   return (
     <div className="bd-col start">
       <section aria-label={name} className="bd-col-body">
@@ -243,13 +254,18 @@ function StartColumn({ id, board, limit, phone, loading }: { id: string; board: 
         ) : total === 0 ? (
           <p className="bd-none">Nothing here</p>
         ) : id === 'open' ? (
-          board.openings.slice(0, limit).map((o) => {
+          openings.slice(0, shown).map((o) => {
             const proposed = o.proposals.filter((p) => p.status === 'proposed');
             const declined = o.proposals.filter((p) => p.status === 'declined');
             return (
               <Link key={o.id} href="/start" className="card dashed bd-start">
                 <strong>{o.title}</strong>
                 <span>{openingSeat(o, board.today)}</span>
+                {declined.length ? (
+                  <span>
+                    <Badge icon="back">Back after a decline</Badge>
+                  </span>
+                ) : null}
                 {proposed.length ? (
                   <span className="bd-names">
                     {proposed.map((p) => (
@@ -270,7 +286,7 @@ function StartColumn({ id, board, limit, phone, loading }: { id: string; board: 
             );
           })
         ) : (
-          board.peopleWithoutCalling.slice(0, limit).map((p) => (
+          board.peopleWithoutCalling.slice(0, shown).map((p) => (
             <Link key={p.id} href="/start" className="card bd-start">
               <strong>{p.name}</strong>
               {p.notes ? <span className="sub">{p.notes}</span> : null}
@@ -288,10 +304,11 @@ function StartColumn({ id, board, limit, phone, loading }: { id: string; board: 
             </Link>
           ))
         )}
-        {more > 0 ? (
-          <Link href="/start" className="bd-more">
-            {more} more
-          </Link>
+        {more > 0 || (all && total > limit) ? (
+          <button type="button" className="btn soft block bd-more" aria-expanded={all} onClick={() => setAll(!all)}>
+            {all ? 'Show fewer' : `Show ${more} more`}
+            <Icon name="chevron" />
+          </button>
         ) : null}
       </section>
     </div>

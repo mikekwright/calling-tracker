@@ -18,14 +18,46 @@ export const SESSION_DAYS = 30;
 const SESSION_SECONDS = SESSION_DAYS * 24 * 60 * 60;
 const DEV_USER: User = { id: 'dev', name: 'Local tester', role: 'admin' };
 
+const LOOPBACK = ['127.0.0.1', 'localhost', '::1'];
+
+/**
+ * Why AUTH_MODE=dev may not run in this production process, or null if it may.
+ * It never may, except for the packaged build tried out on a laptop with test data:
+ * that needs ALLOW_DEV_AUTH_FOR_LOCAL_DEMO=1, a server that listens on this machine only
+ * (HOSTNAME is what the standalone server binds to), and not being a hosted deployment.
+ */
+function devModeRefusal(): string | null {
+  const base = 'AUTH_MODE=dev is not allowed when NODE_ENV=production.';
+  if (process.env.ALLOW_DEV_AUTH_FOR_LOCAL_DEMO !== '1') return base;
+  if (process.env.VERCEL) return `${base} ALLOW_DEV_AUTH_FOR_LOCAL_DEMO is ignored on a hosted deployment (VERCEL is set).`;
+  if (!LOOPBACK.includes((process.env.HOSTNAME ?? '').trim().toLowerCase())) {
+    return `${base} ALLOW_DEV_AUTH_FOR_LOCAL_DEMO only counts when the server listens on this machine alone: set HOSTNAME to 127.0.0.1, localhost or ::1.`;
+  }
+  return null;
+}
+
 export function authMode(): 'dev' | 'passkey' {
   const mode = process.env.AUTH_MODE === 'dev' ? 'dev' : 'passkey';
-  if (mode === 'dev' && process.env.NODE_ENV === 'production' && process.env.ALLOW_DEV_AUTH_FOR_LOCAL_DEMO !== '1') {
-    // A hosted build must never run without sign-in. The override exists only so the
-    // packaged build can be run on a laptop with test data (see flake.nix).
-    throw new Error('AUTH_MODE=dev is not allowed when NODE_ENV=production.');
+  if (mode === 'dev' && process.env.NODE_ENV === 'production') {
+    // A hosted build must never run without sign-in. Checked at start-up (src/instrumentation.ts) and on every request.
+    const refusal = devModeRefusal();
+    if (refusal) throw new Error(refusal);
   }
   return mode;
+}
+
+/**
+ * Called once at start-up (src/instrumentation.ts) with the same check that guards every request.
+ * Next.js keeps running after a failed start-up hook and answers 500 to everything; stopping the
+ * process is plainer, and whatever runs the server sees that it did not start.
+ */
+export function stopIfNotAllowedToStart(): void {
+  try {
+    authMode();
+  } catch (err) {
+    console.error(`Refusing to start: ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  }
 }
 
 export function readCookie(req: Request, name: string): string | null {

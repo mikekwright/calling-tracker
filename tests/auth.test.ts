@@ -161,6 +161,7 @@ beforeEach(() => {
   // Whatever the machine running the tests has set must not leak in.
   vi.stubEnv('RP_ID', '');
   vi.stubEnv('ORIGIN', '');
+  vi.stubEnv('ALLOW_DEV_AUTH_FOR_LOCAL_DEMO', '');
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -668,6 +669,59 @@ describe('configuration', () => {
     expect(authMode()).toBe('passkey');
     vi.stubEnv('AUTH_MODE', '');
     expect(authMode()).toBe('passkey');
+  });
+
+  it('lets the local-demo override count only on this machine, never on a hosted deployment', () => {
+    vi.stubEnv('AUTH_MODE', 'dev');
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('VERCEL', '');
+    vi.stubEnv('HOSTNAME', '');
+    vi.stubEnv('ALLOW_DEV_AUTH_FOR_LOCAL_DEMO', '');
+    expect(() => authMode()).toThrow('AUTH_MODE=dev is not allowed when NODE_ENV=production.');
+    // Only the exact value 1 is an override at all.
+    vi.stubEnv('HOSTNAME', '127.0.0.1');
+    vi.stubEnv('ALLOW_DEV_AUTH_FOR_LOCAL_DEMO', 'true');
+    expect(() => authMode()).toThrow('AUTH_MODE=dev is not allowed when NODE_ENV=production.');
+
+    vi.stubEnv('ALLOW_DEV_AUTH_FOR_LOCAL_DEMO', '1');
+    // No HOSTNAME means the standalone server listens on every address.
+    for (const host of ['', '0.0.0.0', 'callings.example.org', '192.168.1.20', '127.0.0.1.example.org']) {
+      vi.stubEnv('HOSTNAME', host);
+      expect(() => authMode(), host).toThrow('only counts when the server listens on this machine alone');
+    }
+    vi.stubEnv('HOSTNAME', '127.0.0.1');
+    vi.stubEnv('VERCEL', '1');
+    expect(() => authMode()).toThrow('ignored on a hosted deployment');
+
+    vi.stubEnv('VERCEL', '');
+    for (const host of ['127.0.0.1', 'localhost', '::1']) {
+      vi.stubEnv('HOSTNAME', host);
+      expect(authMode(), host).toBe('dev');
+    }
+  });
+
+  it('refuses at start-up as well as on each request, by stopping the process', async () => {
+    const { register } = await import('@/instrumentation');
+    const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      vi.stubEnv('NEXT_RUNTIME', 'nodejs');
+      vi.stubEnv('AUTH_MODE', 'dev');
+      vi.stubEnv('NODE_ENV', 'production');
+      await register();
+      expect(exit).toHaveBeenCalledWith(1);
+      expect(said).toHaveBeenCalledWith('Refusing to start: AUTH_MODE=dev is not allowed when NODE_ENV=production.');
+      exit.mockClear();
+      vi.stubEnv('AUTH_MODE', 'passkey');
+      await register();
+      vi.stubEnv('AUTH_MODE', 'dev');
+      vi.stubEnv('NODE_ENV', 'development');
+      await register();
+      expect(exit).not.toHaveBeenCalled();
+    } finally {
+      exit.mockRestore();
+      said.mockRestore();
+    }
   });
 
   it('serves nothing at all when a production build is set to dev mode', async () => {

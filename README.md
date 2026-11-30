@@ -28,7 +28,7 @@ Then open http://localhost:3000 (http://127.0.0.1:3000 works too).
 
 The database is kept outside the project, in `~/.local/state/calling-tracker/<checkout>/pglite` (or under `$XDG_STATE_HOME`), one per checkout; the server prints the folder when it opens it. Set `PGLITE_DIR` to keep it somewhere else, and delete the folder to start again.
 
-If a page keeps reloading itself under `npm run dev`, stop the server, delete the `.next` folder and start it again. This has been seen after `npm run build` in the same checkout, with the development server's hot-reload socket reporting "HMR hash mismatch".
+If every page keeps reloading itself under `npm run dev`, stop the server, delete the `.next` folder and start it again. This has been seen when `.next` held output from earlier runs on another branch; the exact cause is not known.
 
 ## With Nix
 

@@ -24,6 +24,21 @@ export const IN_PROGRESS: { stage: Stage; name: string }[] = [
 /** Releases are not set apart, so their lane has no set-apart cell. */
 export const laneHas = (lane: Lane, stage: Stage) => !(lane === 'release' && stage === 'set_apart');
 
+/** Which in-progress lanes are open: both, or only the named one. Never both closed: closing one opens the other. */
+export type LaneView = 'both' | Lane;
+export const LANE_VIEWS = ['both', 'call', 'release'] as const;
+
+/**
+ * Clicking a lane's label closes it (Calls folds up to the top, Releases down to the bottom) and
+ * gives the other lane the full height; clicking a closed lane's label brings back the even split.
+ */
+export function nextLaneView(view: LaneView, clicked: Lane): LaneView {
+  const other: Lane = clicked === 'call' ? 'release' : 'call';
+  if (view === 'both') return other;
+  // One lane is open: clicking it closes it and opens the other; clicking the closed one splits evenly.
+  return view === clicked ? other : 'both';
+}
+
 /** Stages a change can be moved to from the card panel, within its own lane. */
 export const stageOptions = (lane: Lane) => [...IN_PROGRESS, { stage: 'complete' as Stage, name: 'Complete' }].filter((o) => laneHas(lane, o.stage));
 

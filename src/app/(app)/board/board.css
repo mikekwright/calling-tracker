@@ -34,22 +34,46 @@
 
 /* In progress: the lane labels on the left, then the columns. The column headers and the sideways
    scroll are shared; the two lanes split the height and each scrolls down on its own. */
-:root { --bd-headh: 48px; }
+:root { --bd-headh: 48px; --bd-lane-min: 44px; }
 .bd-middle { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; border-radius: 16px; overflow: hidden; background: var(--bd-col); }
 .bd-lane-labels { flex: 0 0 44px; display: flex; flex-direction: column; background: var(--bd-col); z-index: 3;
   /* the same scrollbar gutter as the columns beside it, so the labels line up with their lanes */
   overflow-x: scroll; overflow-y: hidden; scrollbar-color: transparent transparent; }
 .bd-corner { flex: 0 0 var(--bd-headh); border-bottom: 2px solid rgba(21, 23, 28, 0.12); }
-.bd-lanehead { flex: 1 1 0; min-height: 0; background: var(--ink); color: var(--surface); display: flex; align-items: flex-start; justify-content: center; padding: 14px 0; }
+/* Each lane label is a button that closes or opens its lane (see .bd-lane below for the sizes). */
+.bd-lanehead { flex: 1 1 var(--bd-lane-min); min-height: var(--bd-lane-min); overflow: hidden; margin: 0; border: 0; border-radius: 0; font: inherit; cursor: pointer;
+  background: var(--ink); color: var(--surface); display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 8px; padding: 14px 0; }
 .bd-lanehead.release { background: #3b4252; border-top: 4px solid var(--bg); }
-.bd-lanehead span { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.bd-lanehead:hover { background: #2b303b; }
+.bd-lanehead.release:hover { background: #4a5266; }
+.bd-lanehead:focus-visible { outline: 3px solid var(--call-bg); outline-offset: -3px; }
+.bd-lanehead-icon { display: flex; flex-shrink: 0; transform: rotate(-90deg); }
+.bd-lanehead.release .bd-lanehead-icon { transform: rotate(90deg); }
+.bd-lanehead.closed { justify-content: center; padding: 0; }
+.bd-lanehead.call.closed .bd-lanehead-icon { transform: rotate(90deg); }
+.bd-lanehead.release.closed .bd-lanehead-icon { transform: rotate(-90deg); }
+.bd-lanehead.closed .bd-lanehead-name { display: none; }
+.bd-lanehead-name { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
 .bd-scroll { flex: 1 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
 /* The columns share the width when there is room, and keep their minimum and scroll sideways when there is not. */
 .bd-lanes { width: max(100%, calc(5 * var(--bd-colw))); height: 100%; display: flex; flex-direction: column; }
 .bd-colheads { flex: 0 0 var(--bd-headh); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .bd-colhead { margin: 0; padding: 0 14px; display: flex; align-items: center; font-family: var(--font); font-size: 14px; font-weight: 700; background: var(--bd-col); border-bottom: 2px solid rgba(21, 23, 28, 0.12); }
-.bd-lane { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain; }
+.bd-lane { position: relative; flex: 1 1 var(--bd-lane-min); min-height: var(--bd-lane-min); overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain; }
 .bd-lane.release { border-top: 4px solid var(--bg); }
+/* A closed lane keeps a 44 px strip (its label above, a summary here); the open lane takes the rest.
+   Calls folds up to the top and Releases down to the bottom, because only the lanes' share changes. */
+.bd-lane.closed, .bd-lanehead.closed { flex-grow: 0; }
+.bd-lane.closed { overflow: hidden; }
+.bd-middle.animate .bd-lane, .bd-middle.animate .bd-lanehead { transition: flex-grow 220ms ease; }
+.bd-lane-closed { position: absolute; inset: 0 0 auto 0; height: var(--bd-lane-min); z-index: 2; display: flex; align-items: center; gap: 6px; padding: 0 14px;
+  background: var(--bd-col-alt); color: var(--sub); font-size: 14px; cursor: pointer; white-space: nowrap; }
+.bd-lane-closed strong { color: var(--ink); }
+.bd-lane-show { color: var(--ink); font-weight: 600; text-decoration: underline; }
+.bd-lane-closed:hover { background: var(--strong); }
+@media (prefers-reduced-motion: reduce) {
+  .bd-middle.animate .bd-lane, .bd-middle.animate .bd-lanehead { transition: none; }
+}
 .bd-lane-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); min-height: 100%; }
 .bd-colhead.alt, .bd-cell.alt { background: var(--bd-col-alt); }
 .bd-cell { padding: 10px; display: flex; flex-direction: column; gap: 10px; background: var(--bd-col); }

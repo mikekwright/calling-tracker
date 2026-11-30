@@ -36,7 +36,7 @@ import { BoardCard, CardGhost } from './BoardCard';
 import { CardPanel } from './CardPanel';
 import { FilterBar } from './FilterBar';
 import { callingOptions, filterBoard, filterSummary, filtersQuery, isFiltered, optionLabel, parseFilters, personOptions, type BoardFilters } from './filters';
-import { IN_PROGRESS, LANES, ageLabel, cardTitle, cardsIn, laneHas, orgColour, orgColours, stageName, type Lane } from './model';
+import { IN_PROGRESS, LANES, ageLabel, cardTitle, cardsIn, laneHas, nextLaneView, orgColour, orgColours, stageName, LANE_VIEWS, type Lane, type LaneView } from './model';
 import './board.css';
 
 const TABS = [{ id: 'start', name: 'Start here' }, ...IN_PROGRESS.map((c) => ({ id: c.stage, name: c.name })), { id: 'complete', name: 'Complete' }];
@@ -349,17 +349,40 @@ function CompleteSection({ changes, colours, phone, loading, completeDays, dragg
 /**
  * The two lanes share the column headers and the sideways scroll, and split the height between
  * them: each lane scrolls down on its own, so the Releases lane is always in view. The lane labels
- * sit in their own column outside the sideways scroll, so they stay visible too.
+ * sit in their own column outside the sideways scroll, so they stay visible too. Each label is a
+ * button that closes or opens its lane; the choice is remembered on this device.
  */
 function Lanes({ changes, colours, loading, dragging, canDrop, emptied }: { changes: BoardChange[]; colours: Map<string, string>; loading: boolean; dragging: BoardChange | null; canDrop: boolean; emptied: Emptied }) {
+  const [view, setView] = useStored<LaneView>('board.lanes', 'both', LANE_VIEWS);
+  // Only animate a change someone made, not the remembered choice coming back on load.
+  const [animate, setAnimate] = useState(false);
+  const toggle = (lane: Lane) => {
+    setAnimate(true);
+    setView(nextLaneView(view, lane));
+  };
+  const open = (lane: Lane) => view === 'both' || view === lane;
   return (
-    <section className="bd-middle" aria-label="In progress">
-      <div className="bd-lane-labels" aria-hidden="true">
-        <div className="bd-corner" />
+    <section className={`bd-middle lanes-${view} ${animate ? 'animate' : ''}`} aria-label="In progress">
+      <div className="bd-lane-labels">
+        <div className="bd-corner" aria-hidden="true" />
         {LANES.map((lane) => (
-          <div key={lane.id} className={`bd-lanehead ${lane.id}`}>
-            <span>{lane.name}</span>
-          </div>
+          <button
+            key={lane.id}
+            type="button"
+            className={`bd-lanehead ${lane.id} ${open(lane.id) ? '' : 'closed'}`}
+            aria-expanded={open(lane.id)}
+            aria-controls={`lane-${lane.id}`}
+            aria-label={lane.name}
+            title={open(lane.id) ? `Hide ${lane.name.toLowerCase()}` : `Show ${lane.name.toLowerCase()}`}
+            onClick={() => toggle(lane.id)}
+          >
+            <span className="bd-lanehead-icon" aria-hidden="true">
+              <Icon name="chevron" />
+            </span>
+            <span className="bd-lanehead-name" aria-hidden="true">
+              {lane.name}
+            </span>
+          </button>
         ))}
       </div>
       <div className="bd-scroll">
@@ -372,7 +395,7 @@ function Lanes({ changes, colours, loading, dragging, canDrop, emptied }: { chan
             ))}
           </div>
           {LANES.map((lane) => (
-            <LaneRow key={lane.id} lane={lane} changes={changes} colours={colours} loading={loading} dragging={dragging} canDrop={canDrop} emptied={emptied} />
+            <LaneRow key={lane.id} lane={lane} open={open(lane.id)} onOpen={() => toggle(lane.id)} changes={changes} colours={colours} loading={loading} dragging={dragging} canDrop={canDrop} emptied={emptied} />
           ))}
         </div>
       </div>
@@ -380,10 +403,17 @@ function Lanes({ changes, colours, loading, dragging, canDrop, emptied }: { chan
   );
 }
 
-function LaneRow({ lane, changes, colours, loading, dragging, canDrop, emptied }: { lane: (typeof LANES)[number]; changes: BoardChange[]; colours: Map<string, string>; loading: boolean; dragging: BoardChange | null; canDrop: boolean; emptied: Emptied }) {
+function LaneRow({ lane, open, onOpen, changes, colours, loading, dragging, canDrop, emptied }: { lane: (typeof LANES)[number]; open: boolean; onOpen: () => void; changes: BoardChange[]; colours: Map<string, string>; loading: boolean; dragging: BoardChange | null; canDrop: boolean; emptied: Emptied }) {
+  const count = IN_PROGRESS.reduce((n, col) => n + cardsIn(changes, lane.id, col.stage).length, 0);
   return (
-    <section className={`bd-lane ${lane.id}`} aria-label={lane.name}>
-      <div className="bd-lane-grid">
+    <section id={`lane-${lane.id}`} className={`bd-lane ${lane.id} ${open ? '' : 'closed'}`} aria-label={lane.name}>
+      {open ? null : (
+        // A wider target for the mouse and fingers; keyboards and screen readers use the lane's label button.
+        <div className="bd-lane-closed" aria-hidden="true" onClick={onOpen}>
+          <strong>{lane.name}</strong> hidden · {loading ? '…' : plural(count, 'card')} · <span className="bd-lane-show">Show</span>
+        </div>
+      )}
+      <div className="bd-lane-grid" inert={!open}>
         {IN_PROGRESS.map((col, i) =>
           laneHas(lane.id, col.stage) ? (
             <DropZone

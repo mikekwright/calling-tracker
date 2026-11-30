@@ -13,3 +13,4 @@ next-env.d.ts
 
 # Working copies used by parallel agent sessions; never part of the project.
 .claude/worktrees/
+*.local.*

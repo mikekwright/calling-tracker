@@ -1,110 +1,94 @@
-// How the board's changes are grouped into cards, plus small wording helpers.
-// A card is never stored: it is the changes of one person (or one calling) that share a stage.
-import { COLUMNS, STAGE_NAMES } from '@/domain/stages';
+// The board's shape: one card per change, a call lane above a release lane, and small wording helpers.
+// A card is never stored: it is one change (one person and one calling, called or released) in its stage.
+import { STAGE_NAMES } from '@/domain/stages';
 import type { Stage } from '@/domain/types';
 import type { Board, BoardChange } from '../../ui/api';
 
-export type View = 'person' | 'calling';
+export type Lane = 'call' | 'release';
 export type LeaderGroup = 'calling' | 'recording';
 
-export interface CardData {
-  /** stable for one person (or calling) in one stage */
-  id: string;
-  view: View;
-  stage: Stage;
-  /** the person's id by person, the calling's id by calling */
-  entityId: string;
-  title: string;
-  subtitle: string | null;
-  changes: BoardChange[];
-}
-
-/** Which person or calling the card panel is showing. */
-export interface PanelTarget {
-  view: View;
-  entityId: string;
-}
-
-export const STAGE_OPTIONS: { stage: Stage; label: string }[] = [
-  { stage: 'pray', label: 'Pray to confirm' },
-  { stage: 'schedule', label: 'Schedule appointment' },
-  { stage: 'ready', label: 'Response · Ready to announce' },
-  { stage: 'record', label: 'Ready to record' },
-  { stage: 'set_apart', label: 'Ready to set apart' },
-  { stage: 'complete', label: 'Complete' },
+export const LANES: { id: Lane; name: string }[] = [
+  { id: 'call', name: 'Calls' },
+  { id: 'release', name: 'Releases' },
 ];
 
-/** Short names for the phone's drop targets. */
-export const DOCK_TARGETS: { stage: Stage; label: string }[] = [
-  { stage: 'pray', label: 'Pray' },
-  { stage: 'schedule', label: 'Schedule' },
-  { stage: 'ready', label: 'Announce' },
-  { stage: 'record', label: 'Record' },
-  { stage: 'set_apart', label: 'Set apart' },
-  { stage: 'complete', label: 'Complete' },
+/** The in-progress columns, in order. Complete has its own section on the right. */
+export const IN_PROGRESS: { stage: Stage; name: string }[] = [
+  { stage: 'pray', name: 'Pray to confirm' },
+  { stage: 'schedule', name: 'Schedule appointment' },
+  { stage: 'ready', name: 'Ready to announce' },
+  { stage: 'record', name: 'Ready to record' },
+  { stage: 'set_apart', name: 'Ready to set apart' },
 ];
+
+/** Releases are not set apart, so their lane has no set-apart cell. */
+export const laneHas = (lane: Lane, stage: Stage) => !(lane === 'release' && stage === 'set_apart');
+
+/** Stages a change can be moved to from the card panel, within its own lane. */
+export const stageOptions = (lane: Lane) => [...IN_PROGRESS, { stage: 'complete' as Stage, name: 'Complete' }].filter((o) => laneHas(lane, o.stage));
 
 export const onBoard = (c: BoardChange) => c.status === 'active' || c.status === 'done';
-const callsFirst = (a: BoardChange, b: BoardChange) => (a.kind === b.kind ? 0 : a.kind === 'call' ? -1 : 1);
+export const cardsIn = (changes: BoardChange[], lane: Lane, stage: Stage) => changes.filter((c) => onBoard(c) && c.kind === lane && c.stage === stage);
 
-export function entityChanges(board: Board, target: PanelTarget): BoardChange[] {
-  return board.changes.filter((c) => onBoard(c) && (target.view === 'person' ? c.personId : c.callingId) === target.entityId).sort(callsFirst);
+/** "Primary President" in the call lane, "Release: Primary President" in the release lane. */
+export const cardTitle = (c: BoardChange) => (c.kind === 'call' ? c.callingTitle : `Release: ${c.callingTitle}`);
+/** For screen readers and toasts: "Sarah Jensen's call as Primary President". */
+export const describe = (c: BoardChange) => `${c.personName}'s ${c.kind === 'call' ? 'call as' : 'release as'} ${c.callingTitle}`;
+
+// ---------- organization colours ----------
+
+/**
+ * The header band of a card is coloured by the calling's organization, like the property groups
+ * of a board game. Organizations take colours in their directory order from a fixed palette; every
+ * colour keeps white text above 4.5:1 contrast. With more organizations than colours, they repeat.
+ */
+export const ORG_PALETTE = ['#1d4ed8', '#b42318', '#067647', '#7a2e9e', '#a15c07', '#0e7490', '#c11574', '#475467', '#3f621a', '#5b34b5'] as const;
+
+export function orgColours(board: Pick<Board, 'organizations'> | null): Map<string, string> {
+  const map = new Map<string, string>();
+  (board?.organizations ?? []).forEach((o, i) => map.set(o.name, ORG_PALETTE[i % ORG_PALETTE.length]));
+  return map;
 }
+export const orgColour = (colours: Map<string, string>, organization: string) => colours.get(organization) ?? ORG_PALETTE[ORG_PALETTE.length - 3];
 
-/** One card per person (or calling) per stage, in the order the oldest change arrived. */
-export function buildCards(changes: BoardChange[], view: View): CardData[] {
-  const cards = new Map<string, CardData>();
-  for (const c of changes) {
-    if (!onBoard(c)) continue;
-    const entityId = view === 'person' ? c.personId : c.callingId;
-    const id = `${view}:${c.stage}:${entityId}`;
-    let card = cards.get(id);
-    if (!card) {
-      card = { id, view, stage: c.stage, entityId, title: view === 'person' ? c.personName : c.callingTitle, subtitle: view === 'person' ? null : c.organization, changes: [] };
-      cards.set(id, card);
-    }
-    card.changes.push(c);
-  }
-  for (const card of cards.values()) card.changes.sort(callsFirst);
-  return [...cards.values()];
-}
-
-/** Other stages where the people (or the calling) on this card also have work in progress. */
-export function alsoIn(card: CardData, all: BoardChange[]): Stage[] {
-  const people = new Set(card.changes.map((c) => c.personId));
-  const stages = new Set<Stage>();
-  for (const c of all) {
-    if (c.status !== 'active' || c.stage === card.stage) continue;
-    if (people.has(c.personId) || (card.view === 'calling' && c.callingId === card.entityId)) stages.add(c.stage);
-  }
-  return [...stages];
-}
-
-/** The group a stage needs someone from, if any. */
-export const needsGroup = (stage: Stage): LeaderGroup | undefined => COLUMNS.find((col) => col.stages.includes(stage))?.needs;
+// ---------- who is responsible ----------
 
 export type StageLeaderField = 'scheduleLeader' | 'recordLeader' | 'setApartLeader';
-export const LEADER_FIELD: Partial<Record<Stage, { field: StageLeaderField; patch: 'scheduleLeaderId' | 'recordLeaderId' | 'setApartLeaderId'; label: string }>> = {
-  schedule: { field: 'scheduleLeader', patch: 'scheduleLeaderId', label: 'Who will meet with them' },
-  record: { field: 'recordLeader', patch: 'recordLeaderId', label: 'Who will record it' },
-  set_apart: { field: 'setApartLeader', patch: 'setApartLeaderId', label: 'Who will set them apart' },
+export const LEADER_FIELD: Partial<Record<Stage, { field: StageLeaderField; patch: 'scheduleLeaderId' | 'recordLeaderId' | 'setApartLeaderId'; label: string; group: LeaderGroup }>> = {
+  schedule: { field: 'scheduleLeader', patch: 'scheduleLeaderId', label: 'Who will meet with them', group: 'calling' },
+  record: { field: 'recordLeader', patch: 'recordLeaderId', label: 'Who will record it', group: 'recording' },
+  set_apart: { field: 'setApartLeader', patch: 'setApartLeaderId', label: 'Who will set them apart', group: 'calling' },
 };
+/** The group a stage needs someone from, if any. */
+export const needsGroup = (stage: Stage): LeaderGroup | undefined => LEADER_FIELD[stage]?.group;
 export const stageLeader = (c: BoardChange) => {
   const f = LEADER_FIELD[c.stage];
   return f ? c[f.field] : null;
 };
+/** Whether this stage has someone responsible at all (Pray and Ready to announce do not). */
+export const stageHasLeader = (stage: Stage) => !!LEADER_FIELD[stage];
 
-/** What the next-step button on a card does. */
-export type NextStep = { kind: 'response' } | { kind: 'advance'; label: string } | null;
-export function nextStep(card: CardData): NextStep {
-  // Changes on hold have no next step until they are taken off hold.
-  if (card.changes.every((c) => c.onHold)) return null;
-  if (card.stage === 'schedule') return { kind: 'response' };
-  const names = [...new Set(card.changes.map((c) => c.nextStageName).filter((n): n is string => !!n))];
-  return names.length ? { kind: 'advance', label: names.join(' / ') } : null;
+// ---------- the next step ----------
+
+export type NextStep = { kind: 'response'; label: string } | { kind: 'advance'; label: string } | null;
+const STEP_LABELS: Partial<Record<Stage, string>> = {
+  schedule: 'Schedule appointment',
+  ready: 'Ready to announce',
+  record: 'Ready to record',
+  set_apart: 'Ready to set apart',
+  complete: 'Complete',
+};
+
+/** What the button at the bottom right of a card does. Nothing for a change on hold or complete. */
+export function nextStep(c: BoardChange): NextStep {
+  if (c.onHold || c.status !== 'active' || c.stage === 'complete') return null;
+  if (c.stage === 'schedule') return { kind: 'response', label: 'Record response' };
+  return c.nextStage ? { kind: 'advance', label: STEP_LABELS[c.nextStage] ?? STAGE_NAMES[c.nextStage] } : null;
 }
 
 export const stageName = (s: Stage) => STAGE_NAMES[s];
+
+// ---------- dates ----------
 
 const DAY_FMT = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
 const SHORT_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
@@ -127,3 +111,10 @@ export function ageLabel(at: Date | string, today: string): string {
   return `${weeks} week${weeks === 1 ? '' : 's'}`;
 }
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
+
+/** The appointment or announce date shown under the assignee, when there is one. */
+export function cardWhen(c: BoardChange): string | null {
+  if (c.stage === 'schedule' && c.appointmentAt) return c.appointmentAt;
+  if ((c.stage === 'ready' || c.stage === 'record') && c.announceOn) return `Announce ${dayLabel(c.announceOn)}`;
+  return null;
+}

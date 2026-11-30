@@ -1,163 +1,114 @@
 'use client';
-// One card: the changes of a person (or a calling) that share a stage.
+// One card: one change. A header band with the person's name, coloured by the calling's organization,
+// the calling as the title, who is responsible now, and the hold and next-step buttons at the bottom.
 import { useDraggable } from '@dnd-kit/core';
+import type { CSSProperties } from 'react';
 import { useBoard, type BoardChange } from '../../ui/api';
-import { Avatar, Badge, Chip, Grip, Icon, plural } from '../../ui/components';
+import { Avatar, Grip, Icon, plural } from '../../ui/components';
 import { useActions } from './actions';
-import { alsoIn, dayLabel, nextStep, stageLeader, stageName, type CardData } from './model';
+import { cardTitle, cardWhen, describe, nextStep, stageHasLeader, stageLeader, stageName } from './model';
 
-const unique = <T,>(items: T[]) => [...new Set(items)];
-
-/** The small facts under the chips: who is responsible, dates, and anything that needs attention. */
-function CardFacts({ card, all }: { card: CardData; all: BoardChange[] }) {
-  const { changes, stage } = card;
-  const leaders = unique(changes.map((c) => stageLeader(c)?.name).filter((n): n is string => !!n));
-  const appointments = stage === 'schedule' ? unique(changes.map((c) => c.appointmentAt).filter(Boolean)) : [];
-  const announce = stage === 'ready' || stage === 'record' ? unique(changes.map((c) => c.announceOn).filter(Boolean)) : [];
-  const thinking = changes.find((c) => c.response === 'thinking' && !c.onHold);
-  const holdNotes = unique(changes.filter((c) => c.onHold).map((c) => c.holdNote));
-  const elsewhere = alsoIn(card, all);
-  const daysLeft = changes.map((c) => c.daysLeft).filter((d): d is number => d !== null);
-  const when = [...appointments, ...(leaders.length ? announce.map(dayLabel) : [])];
-
-  return (
-    <div className="bd-facts">
-      {leaders.map((name, i) => (
-        <span key={name} className="bd-who">
-          <Avatar name={name} small />
-          <span>
-            {name}
-            {i === leaders.length - 1 && when.length ? ` · ${when.join(', ')}` : ''}
-          </span>
-        </span>
-      ))}
-      {!leaders.length && appointments.length ? <Badge icon="clock">{appointments.join(', ')}</Badge> : null}
-      {changes.some((c) => c.needsAssignee) ? <Badge warn>Needs assignee</Badge> : null}
-      {!leaders.length ? announce.map((d) => (
-        <Badge key={d} icon="clock">
-          {dayLabel(d)}
-        </Badge>
-      )) : null}
-      {thinking ? <Badge>Thinking · {plural(thinking.daysInStage, 'day')}</Badge> : null}
-      {holdNotes.map((n) => (
-        <Badge key={n} warn>
-          On hold: {n}
-        </Badge>
-      ))}
-      {card.view === 'person'
-        ? changes.map((c) =>
-            c.replaces ? (
-              <Badge key={c.id} icon="link">
-                Replaces {c.replaces}
-              </Badge>
-            ) : c.replacedBy ? (
-              <Badge key={c.id} icon="link">
-                Replaced by {c.replacedBy}
-              </Badge>
-            ) : null,
-          )
-        : null}
-      {elsewhere.map((s) => (
-        <Badge key={s} icon="link">
-          Also in {stageName(s)}
-        </Badge>
-      ))}
-      {daysLeft.length ? <Badge>{plural(Math.max(...daysLeft), 'day')} left</Badge> : null}
-    </div>
-  );
-}
-
-function CardChips({ card, phone }: { card: CardData; phone: boolean }) {
-  return (
-    <div className="bd-chips">
-      {card.changes.map((c) =>
-        phone ? (
-          <div key={c.id} className="bd-chip-row">
-            <Chip kind={c.kind} word />
-            <span>{card.view === 'person' ? c.callingTitle : c.personName}</span>
-          </div>
-        ) : (
-          <Chip key={c.id} kind={c.kind}>
-            {card.view === 'person' ? c.callingTitle : `${c.kind === 'call' ? 'In' : 'Out'} · ${c.personName}`}
-          </Chip>
-        ),
-      )}
-    </div>
-  );
-}
-
-/** What follows the card under the pointer while it is dragged. */
-export function CardGhost({ card, phone }: { card: CardData; phone: boolean }) {
-  if (phone) {
-    return (
-      <div className="bd-ghost-phone">
-        <strong>{card.title}</strong>
-        <span>{plural(card.changes.length, 'change')}</span>
-      </div>
-    );
+function Assigned({ change: c }: { change: BoardChange }) {
+  const when = cardWhen(c);
+  const leader = stageLeader(c);
+  if (c.stage === 'complete') {
+    return <span className="bd-assigned sub">{c.daysLeft === null ? 'Complete' : `Leaves the board in ${plural(c.daysLeft, 'day')}`}</span>;
   }
+  if (!stageHasLeader(c.stage) && !when) return null;
   return (
-    <div className="card bd-card ghost">
-      <div className="bd-card-head">
-        <span className="bd-card-title">{card.title}</span>
-      </div>
-      <CardChips card={card} phone={false} />
+    <div className="bd-assigned">
+      {stageHasLeader(c.stage) ? (
+        leader ? (
+          <span className="bd-who">
+            <Avatar name={leader.name} small />
+            <span>{leader.name}</span>
+          </span>
+        ) : (
+          <span className="bd-who none">No one yet</span>
+        )
+      ) : null}
+      {when ? (
+        <span className="bd-when-line">
+          <Icon name="clock" size={14} />
+          {when}
+        </span>
+      ) : null}
     </div>
   );
 }
 
-export function BoardCard({ card, phone }: { card: CardData; phone: boolean }) {
-  const { board, readOnly } = useBoard();
-  const { panel, openPanel, advance, respond } = useActions();
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({ id: card.id, data: { card }, disabled: readOnly });
-  const selected = panel?.view === card.view && panel.entityId === card.entityId;
-  const step = readOnly ? null : nextStep(card);
-  const open = () => openPanel({ view: card.view, entityId: card.entityId });
+/** What follows the pointer while a card is dragged. */
+export function CardGhost({ change: c, colour, phone }: { change: BoardChange; colour: string; phone: boolean }) {
+  return (
+    <div className={`bd-card ghost ${phone ? 'phone' : ''}`} style={{ '--org': colour } as CSSProperties}>
+      <div className="bd-band">
+        <span className="bd-name">{c.personName}</span>
+      </div>
+      <div className="bd-title">{cardTitle(c)}</div>
+    </div>
+  );
+}
+
+export function BoardCard({ change: c, colour, phone }: { change: BoardChange; colour: string; phone: boolean }) {
+  const { readOnly } = useBoard();
+  const { panel, openPanel, advance, respond, hold } = useActions();
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({ id: c.id, data: { change: c }, disabled: readOnly || c.status !== 'active' });
+  const step = readOnly ? null : nextStep(c);
+  const active = c.status === 'active';
+  const what = describe(c);
+  const canHold = !readOnly && active && !c.onHold && c.stage !== 'complete';
+  const canUnhold = !readOnly && active && c.onHold;
 
   return (
     <article
       ref={setNodeRef}
-      className={`card bd-card ${phone ? 'phone' : ''} ${selected ? 'selected' : ''} ${isDragging ? 'dragging' : ''} ${readOnly ? '' : 'movable'}`}
+      className={`bd-card ${phone ? 'phone' : ''} ${c.onHold ? 'held' : ''} ${panel === c.id ? 'selected' : ''} ${isDragging ? 'dragging' : ''} ${readOnly || !active ? '' : 'movable'}`}
+      style={{ '--org': colour } as CSSProperties}
+      aria-label={`${what}, ${stageName(c.stage)}${c.onHold ? ', on hold' : ''}`}
       {...listeners}
-      onClick={(e) => {
-        // The buttons inside the card do their own thing.
-        if (!(e.target as HTMLElement).closest('[data-own]')) open();
-      }}
     >
-      <div className="bd-card-head">
-        {phone && card.view === 'person' ? <Avatar name={card.title} /> : null}
-        <div className="grow stack" style={{ gap: 0 }}>
-          <button type="button" className="bd-card-title" aria-label={`${card.title}, ${plural(card.changes.length, 'change')} in ${stageName(card.stage)}. Open card`}>
-            {card.title}
-          </button>
-          {card.subtitle ? <span className="sub bd-card-sub">{card.subtitle}</span> : null}
-        </div>
-        {readOnly ? null : (
-          <button type="button" ref={setActivatorNodeRef} {...attributes} data-own className="bd-grip" aria-label={`Move ${card.title}`}>
-            <Grip />
-          </button>
-        )}
+      <button type="button" className="bd-open" onClick={() => openPanel(c.id)} aria-label={`Open ${what}`}>
+        <span className="bd-band">
+          <span className="bd-name">{c.personName}</span>
+        </span>
+        <span className="bd-title">{cardTitle(c)}</span>
+      </button>
+      {readOnly || !active ? null : (
+        <button type="button" ref={setActivatorNodeRef} {...attributes} className="bd-grip" aria-label={`Move ${what}`}>
+          <Grip />
+        </button>
+      )}
+      <div className="bd-card-body">
+        <Assigned change={c} />
+        {c.onHold ? (
+          <p className="bd-hold">
+            <strong>On hold</strong>
+            <span>{c.holdNote}</span>
+          </p>
+        ) : null}
       </div>
-      <CardChips card={card} phone={phone} />
-      <CardFacts card={card} all={board?.changes ?? []} />
-      {step || phone ? (
-        <div className="bd-card-actions" data-own>
-          {step?.kind === 'advance' ? (
-            <button type="button" className="btn soft grow bd-wrap" onClick={() => void advance(card.changes.filter((c) => !c.onHold))} aria-label={`Move ${card.title} to ${step.label}`}>
-              <span>{step.label}</span>
-              <Icon name="right" />
-            </button>
-          ) : step?.kind === 'response' ? (
-            <button type="button" className="btn soft grow bd-wrap" onClick={() => respond(card.changes.filter((c) => !c.onHold), undefined, card)} aria-label={`Record response for ${card.title}`}>
-              <span>Record response</span>
-              <Icon name="right" />
+      {canHold || canUnhold || step ? (
+        <div className="bd-card-actions">
+          {canHold ? (
+            <button type="button" className="btn bd-hold-btn" onClick={() => hold(c)} aria-label={`Put ${what} on hold`}>
+              Put on hold
             </button>
           ) : (
-            <span className="grow" />
+            <span />
           )}
-          {phone ? (
-            <button type="button" className="btn" onClick={open} aria-label={`Open ${card.title}`}>
-              Open
+          {canUnhold ? (
+            <button type="button" className="btn bd-step" onClick={() => hold(c)} aria-label={`Take ${what} off hold`}>
+              Take off hold
+            </button>
+          ) : step ? (
+            <button
+              type="button"
+              className="btn primary bd-step"
+              onClick={() => (step.kind === 'response' ? respond(c) : void advance(c))}
+              aria-label={step.kind === 'response' ? `Record response for ${what}` : `Move ${what} to ${step.label}`}
+            >
+              <span>{step.label}</span>
+              <Icon name="right" />
             </button>
           ) : null}
         </div>

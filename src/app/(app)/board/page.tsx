@@ -16,6 +16,7 @@ import {
   type CollisionDetection,
   type DragEndEvent,
   type KeyboardCoordinateGetter,
+  type Modifier,
   type PointerSensorOptions,
 } from '@dnd-kit/core';
 import Link from 'next/link';
@@ -118,6 +119,14 @@ const collisionDetection: CollisionDetection = (args) => {
   if (args.pointerCoordinates) return pointerWithin(args);
   const target = keyboardTarget ? args.droppableContainers.find((d) => d.id === keyboardTarget) : undefined;
   return target ? [{ id: target.id, data: { droppableContainer: target, value: 1 } }] : rectIntersection(args);
+};
+
+/** On a phone the dragged card rides above the finger, so it never hides the stage it is about to be dropped on. */
+const aboveFinger: Modifier = ({ activatorEvent, draggingNodeRect, overlayNodeRect, transform }) => {
+  if (!activatorEvent || !draggingNodeRect || !overlayNodeRect) return transform;
+  const point = 'touches' in activatorEvent ? (activatorEvent as TouchEvent).touches[0] : 'clientX' in activatorEvent ? (activatorEvent as MouseEvent) : null;
+  if (!point) return transform;
+  return { ...transform, x: transform.x + point.clientX - draggingNodeRect.left - overlayNodeRect.width / 2, y: transform.y + point.clientY - draggingNodeRect.top - overlayNodeRect.height - 28 };
 };
 
 const titleOf = (data: unknown) => (data as { card?: CardData } | undefined)?.card?.title ?? 'The card';
@@ -428,7 +437,7 @@ function BoardScreen() {
             <div className="bd-grid">{TABS.map((t) => columnFor(t.id))}</div>
           </>
         )}
-        <DragOverlay dropAnimation={null}>{dragging ? <CardGhost card={dragging} phone={phone} /> : null}</DragOverlay>
+        <DragOverlay dropAnimation={null} modifiers={phone ? [aboveFinger] : undefined}>{dragging ? <CardGhost card={dragging} phone={phone} /> : null}</DragOverlay>
       </DndContext>
     </>
   );

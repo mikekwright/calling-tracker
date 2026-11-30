@@ -86,13 +86,20 @@ function CardChips({ card, phone }: { card: CardData; phone: boolean }) {
 
 /** What follows the card under the pointer while it is dragged. */
 export function CardGhost({ card, phone }: { card: CardData; phone: boolean }) {
+  if (phone) {
+    return (
+      <div className="bd-ghost-phone">
+        <strong>{card.title}</strong>
+        <span>{plural(card.changes.length, 'change')}</span>
+      </div>
+    );
+  }
   return (
-    <div className={`card bd-card ghost ${phone ? 'phone' : ''}`}>
+    <div className="card bd-card ghost">
       <div className="bd-card-head">
-        {phone && card.view === 'person' ? <Avatar name={card.title} /> : null}
         <span className="bd-card-title">{card.title}</span>
       </div>
-      <CardChips card={card} phone={phone} />
+      <CardChips card={card} phone={false} />
     </div>
   );
 }
@@ -131,24 +138,26 @@ export function BoardCard({ card, phone }: { card: CardData; phone: boolean }) {
       </div>
       <CardChips card={card} phone={phone} />
       <CardFacts card={card} all={board?.changes ?? []} />
-      {phone ? (
+      {step || phone ? (
         <div className="bd-card-actions" data-own>
           {step?.kind === 'advance' ? (
-            <button type="button" className="btn soft grow bd-wrap" onClick={() => void advance(card.changes)}>
+            <button type="button" className="btn soft grow bd-wrap" onClick={() => void advance(card.changes)} aria-label={`Move ${card.title} to ${step.label}`}>
               <span>{step.label}</span>
               <Icon name="right" />
             </button>
           ) : step?.kind === 'response' ? (
-            <button type="button" className="btn soft grow bd-wrap" onClick={() => respond(card.changes, undefined, card)}>
+            <button type="button" className="btn soft grow bd-wrap" onClick={() => respond(card.changes, undefined, card)} aria-label={`Record response for ${card.title}`}>
               <span>Record response</span>
               <Icon name="right" />
             </button>
           ) : (
             <span className="grow" />
           )}
-          <button type="button" className="btn" onClick={open} aria-label={`Open ${card.title}`}>
-            Open
-          </button>
+          {phone ? (
+            <button type="button" className="btn" onClick={open} aria-label={`Open ${card.title}`}>
+              Open
+            </button>
+          ) : null}
         </div>
       ) : null}
     </article>

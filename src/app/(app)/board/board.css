@@ -32,23 +32,26 @@
 .bd-more { min-height: var(--tap); padding: 0 6px; display: flex; align-items: center; font-size: 13px; font-weight: 600; color: var(--sub); }
 
 /* Cards */
-.bd-card { padding: 2px 10px 10px; gap: 6px; cursor: pointer; overflow-wrap: anywhere; }
+.bd-card { padding: 2px 10px 10px; gap: 6px; cursor: pointer; overflow-wrap: anywhere; hyphens: auto; }
 .bd-card:hover { border-color: var(--strong); }
 .bd-card.selected { padding: 1px 9px 9px; }
 .bd-card.movable { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .bd-card.dragging { opacity: 0.35; }
 .bd-card.ghost { padding-top: 10px; cursor: grabbing; box-shadow: 0 14px 32px rgba(21, 23, 28, 0.28); border-color: var(--ink); }
-.bd-card-head { display: flex; align-items: center; gap: 6px; }
+.bd-card-head { display: flex; align-items: center; gap: 2px; }
 .bd-card-title { width: 100%; min-height: var(--tap); padding: 4px 0; border: 0; border-radius: 8px; background: none; display: flex; align-items: center; text-align: left; font-size: 15px; font-weight: 600; line-height: 1.25; cursor: pointer; }
 .bd-card.ghost .bd-card-title { min-height: 0; padding: 0; }
 .bd-card-sub { margin-top: -8px; padding-bottom: 4px; }
-.bd-grip { flex-shrink: 0; width: 28px; min-height: var(--tap); margin-right: -6px; padding: 0; border: 0; border-radius: 8px; background: none; display: flex; align-items: center; justify-content: center; cursor: grab; touch-action: none; }
+.bd-grip { flex-shrink: 0; width: var(--tap); min-height: var(--tap); margin-right: -10px; padding: 0; border: 0; border-radius: 8px; background: none; display: flex; align-items: center; justify-content: center; cursor: grab; touch-action: none; }
 .bd-chips { display: flex; flex-direction: column; gap: 4px; }
 .bd-chips .chip { display: flex; }
 .bd-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .bd-facts:empty { display: none; }
 .bd-who { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--sub); }
 .bd-wrap { white-space: normal; text-align: center; padding-top: 6px; padding-bottom: 6px; }
+.bd-card-actions { display: flex; align-items: stretch; gap: 8px; }
+.bd-card-actions .btn { font-size: 13px; padding-left: 8px; padding-right: 8px; }
+.bd-card-actions .btn svg { flex-shrink: 0; }
 
 /* Card panel */
 .bd-change { padding: 12px; border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; gap: 10px; }
@@ -109,12 +112,13 @@
   .bd-card.phone .bd-card-head { gap: 10px; }
   .bd-card.phone .bd-card-title { font-size: 17px; }
   .bd-card.phone .bd-card-sub { margin-top: -6px; }
-  .bd-card.phone .bd-grip { width: var(--tap); margin-right: -12px; }
+  .bd-card.phone .bd-grip { margin-right: -12px; }
   .bd-card.phone .bd-chips { gap: 8px; }
-  .bd-card.phone.ghost { padding-top: 12px; }
+  .bd-ghost-phone { width: fit-content; max-width: 260px; padding: 10px 16px; border: 2px solid var(--ink); border-radius: 14px; background: var(--surface); box-shadow: 0 14px 32px rgba(21, 23, 28, 0.28); display: flex; flex-direction: column; font-size: 15px; overflow-wrap: anywhere; }
+  .bd-ghost-phone span { font-size: 13px; color: var(--sub); }
   .bd-chip-row { display: flex; align-items: center; gap: 10px; font-size: 15px; }
   .bd-chip-row .chip { flex-shrink: 0; min-width: 88px; }
-  .bd-card-actions { display: flex; align-items: stretch; gap: 8px; }
+  .bd-card-actions .btn { font-size: 14px; padding-left: 14px; padding-right: 14px; }
 
   /* While a card is dragged, every stage is a target at the bottom of the screen. */
   .bd-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); background: var(--ink); color: var(--surface); display: flex; flex-direction: column; gap: 8px; visibility: hidden; pointer-events: none; }

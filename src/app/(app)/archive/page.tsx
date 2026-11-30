@@ -1,8 +1,9 @@
 'use client';
 // Completed changes: the ones still on the board, and everything older, searchable.
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { api, useBoard, useToast, type BoardChange } from '../../ui/api';
 import { Badge, Chip, plural } from '../../ui/components';
+import { PersonRecord } from '../board/PersonRecord';
 import './archive.css';
 
 interface ArchiveItem {
@@ -55,6 +56,21 @@ export default function Page() {
   const [items, setItems] = useState<ArchiveItem[] | null>(null);
   const [failed, setFailed] = useState(false);
   const version = board?.version;
+  const [recordOf, setRecordOf] = useState<string | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const nameButton = (personId: string, name: string) => (
+    <button
+      type="button"
+      className="ar-person ar-name"
+      aria-label={`${name}, open record`}
+      onClick={(e) => {
+        opener.current = e.currentTarget;
+        setRecordOf(personId);
+      }}
+    >
+      {name}
+    </button>
+  );
 
   // Search a moment after typing stops.
   useEffect(() => {
@@ -110,7 +126,7 @@ export default function Page() {
           <ul className="ar-still">
             {still.map((p) => (
               <li key={p.personId} className="card">
-                <span className="ar-person">{p.name}</span>
+                {nameButton(p.personId, p.name)}
                 {/* Each change leaves the board on its own day. */}
                 {p.changes.map((c) => (
                   <div key={c.id} className="ar-left">
@@ -163,7 +179,7 @@ export default function Page() {
                   {m.rows.map((r) => (
                     <li key={r.key} className="ar-row">
                       <span className="ar-date">{r.date}</span>
-                      <span className="ar-person">{r.personName}</span>
+                      {nameButton(r.personId, r.personName)}
                       <span className="ar-chips">
                         {r.items.map((i) => (
                           <Chip key={i.id} kind={i.kind} word>
@@ -181,6 +197,16 @@ export default function Page() {
           </div>
         )}
       </section>
+      {recordOf ? (
+        <PersonRecord
+          personId={recordOf}
+          onClose={() => {
+            setRecordOf(null);
+            // Put the keyboard back on the name that was opened.
+            if (opener.current?.isConnected) opener.current.focus();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

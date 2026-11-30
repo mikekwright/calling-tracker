@@ -141,6 +141,15 @@ function ChangeBlock({ change: c, view, leaders, readOnly }: { change: BoardChan
   const { move } = useActions();
   const id = useId();
   const [confirming, setConfirming] = useState(false);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const keepButton = useRef<HTMLButtonElement>(null);
+  const wasConfirming = useRef(false);
+  // The keyboard follows the confirmation: onto "Keep it" when it opens, back to the button when it is kept.
+  useEffect(() => {
+    if (confirming) keepButton.current?.focus();
+    else if (wasConfirming.current) cancelButton.current?.focus();
+    wasConfirming.current = confirming;
+  }, [confirming]);
   const active = c.status === 'active';
   const editable = active && !readOnly;
   const leader = LEADER_FIELD[c.stage];
@@ -227,7 +236,7 @@ function ChangeBlock({ change: c, view, leaders, readOnly }: { change: BoardChan
               Cancel {what}? {c.kind === 'call' ? `${c.callingTitle} goes back to Open callings.` : 'They keep serving.'}
             </span>
             <div className="row wrap">
-              <button type="button" className="btn" onClick={() => setConfirming(false)}>
+              <button type="button" ref={keepButton} className="btn" onClick={() => setConfirming(false)}>
                 Keep it
               </button>
               <button
@@ -243,7 +252,7 @@ function ChangeBlock({ change: c, view, leaders, readOnly }: { change: BoardChan
             </div>
           </div>
         ) : (
-          <button type="button" className="btn bare danger bd-cancel" onClick={() => setConfirming(true)}>
+          <button type="button" ref={cancelButton} className="btn bare danger bd-cancel" onClick={() => setConfirming(true)}>
             Cancel this change
           </button>
         )

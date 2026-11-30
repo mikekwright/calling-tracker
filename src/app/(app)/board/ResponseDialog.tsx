@@ -18,15 +18,17 @@ export function ResponseDialog({ board, changes, preset, onClose }: { board: Boa
   const [announceOn, setAnnounceOn] = useState(changes.find((c) => c.announceOn)?.announceOn ?? '');
   const [note, setNote] = useState(changes.find((c) => c.holdNote)?.holdNote ?? '');
   const [reason, setReason] = useState('');
-  const [keep, setKeep] = useState<string[]>([]);
+  /** Releases to cancel with a declined call. Their own are offered ticked; someone else's is their choice to add. */
+  const [cancel, setCancel] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
 
   const selected = changes.filter((c) => !left.includes(c.id));
   const calls = selected.filter((c) => c.kind === 'call');
   const anyCall = changes.some((c) => c.kind === 'call');
-  // Releases that were started together with a call being declined.
+  // Releases that were started together with a call being declined: the person's own, and the one of whoever they would replace.
   const groups = new Set(calls.map((c) => c.groupId));
-  const tied = board.changes.filter((c) => c.kind === 'release' && c.status === 'active' && c.personId === person.personId && groups.has(c.groupId));
+  const tied = board.changes.filter((c) => c.kind === 'release' && c.status === 'active' && groups.has(c.groupId)).sort((a, b) => Number(b.personId === person.personId) - Number(a.personId === person.personId));
+  const cancels = (r: BoardChange) => cancel[r.id] ?? r.personId === person.personId;
   const name = firstName(person.personName);
   const met = changes.find((c) => c.scheduleLeader);
 
@@ -40,7 +42,7 @@ export function ResponseDialog({ board, changes, preset, onClose }: { board: Boa
     setBusy(true);
     const ok =
       outcome === 'declined'
-        ? await act(() => api('POST', 'changes/response', { changeIds, outcome, reason: reason.trim(), cancelChangeIds: tied.filter((c) => !keep.includes(c.id)).map((c) => c.id) }), `Recorded that ${name} declined.`)
+        ? await act(() => api('POST', 'changes/response', { changeIds, outcome, reason: reason.trim(), cancelChangeIds: tied.filter(cancels).map((c) => c.id) }), `Recorded that ${name} declined.`)
         : outcome === 'accepted'
           ? await act(() => api('POST', 'changes/response', { changeIds, outcome, announceOn }), `Recorded that ${name} accepted.`)
           : await act(() => api('POST', 'changes/response', { changeIds, outcome, note: note.trim() }), outcome === 'thinking' ? `Recorded that ${name} is still thinking.` : 'Moved to Hold.');
@@ -194,8 +196,10 @@ export function ResponseDialog({ board, changes, preset, onClose }: { board: Boa
                   )}
                   {tied.map((r) => (
                     <label key={r.id} className="check">
-                      <input type="checkbox" checked={!keep.includes(r.id)} onChange={(e) => setKeep((k) => (e.target.checked ? k.filter((x) => x !== r.id) : [...k, r.id]))} />
-                      <span>Also cancel their release as {r.callingTitle}</span>
+                      <input type="checkbox" checked={cancels(r)} onChange={(e) => setCancel((k) => ({ ...k, [r.id]: e.target.checked }))} />
+                      <span>
+                        Also cancel {r.personId === person.personId ? 'their' : `${r.personName}’s`} release as {r.callingTitle}
+                      </span>
                     </label>
                   ))}
                 </div>

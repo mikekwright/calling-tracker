@@ -4,6 +4,8 @@ import { useCallback, useEffect, useId, useState } from 'react';
 import { api, useBoard, useToast } from '../../ui/api';
 import { Badge, Dialog } from '../../ui/components';
 import { dayLabel, shortDate } from './model';
+// The record also opens from the archive, which does not load the board's styles itself.
+import './board.css';
 
 interface PersonRecordData {
   id: string;

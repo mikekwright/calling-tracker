@@ -30,7 +30,38 @@ export const slug = (s: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '') || 'item';
 
-type Tally = { add: number; update: number; same: number };
+const KINDS: Record<string, string> = { string: 'text in quotes', boolean: 'true or false', array: 'a list in [ ]', object: 'an entry in { }' };
+
+/** One problem with the shape of the file, said the way the rest are: which entry, which field, what is wrong. */
+function problem(raw: unknown, issue: z.core.$ZodIssue): string {
+  const path = issue.path;
+  if (path.length === 0) return `This is not a ward file. It must be one JSON object that starts with "format": "${FORMAT}".`;
+  const value = path.reduce<unknown>((v, k) => (v && typeof v === 'object' ? (v as Record<PropertyKey, unknown>)[k] : undefined), raw);
+  const field = typeof path[path.length - 1] === 'string' ? `"${String(path[path.length - 1])}"` : 'it';
+  let where = '';
+  if (typeof path[1] === 'number') {
+    const entry = (raw as Record<string, unknown[]>)[String(path[0])][path[1]] as Record<string, unknown> | null;
+    const called = entry && typeof entry === 'object' ? [entry.name, entry.title, entry.key].find((v) => typeof v === 'string' && v.trim()) : undefined;
+    where = `${String(path[0])}, entry ${path[1] + 1}${called ? ` ("${called}")` : ''}: `;
+  }
+  switch (issue.code) {
+    case 'invalid_type':
+      return `${where}${field} ${value === undefined ? 'is missing' : `must be ${KINDS[issue.expected] ?? issue.expected}`}.`;
+    case 'too_small':
+      return `${where}${field} is empty.`;
+    case 'too_big':
+      return `${where}${field} is too long (at most ${issue.maximum} characters).`;
+    case 'invalid_value':
+      return `${where}${field} must be ${issue.values.map((v) => `"${String(v)}"`).join(' or ')}.`;
+    case 'invalid_format':
+      return `${where}${field} must be a date written like 2024-03-10.`;
+    default:
+      return `${where}${field}: ${issue.message}`;
+  }
+}
+
+/** `skipped` is only ever counted for current callings: in the file, deliberately not added. */
+type Tally = { add: number; update: number; same: number; skipped: number };
 export interface ImportPlan {
   ok: boolean;
   errors: string[];
@@ -38,6 +69,8 @@ export interface ImportPlan {
   counts: Record<'organizations' | 'callings' | 'people' | 'assignments' | 'assignees' | 'openCallings', Tally>;
   /** Plain-language lines about what would change, capped for display. */
   changes: string[];
+  /** Current callings in the file that are left alone because the tracker ended them or is releasing them. Not problems. */
+  leftAlone: string[];
 }
 
 interface Resolved {
@@ -52,9 +85,7 @@ interface Resolved {
 /** Checks the file and works out ids and references without touching the database. */
 function resolve(raw: unknown): { errors: string[]; doc?: WardFile; r?: Resolved } {
   const parsed = wardFileSchema.safeParse(raw);
-  if (!parsed.success) {
-    return { errors: parsed.error.issues.map((i) => `${i.path.join('.') || 'file'}: ${i.message}`) };
-  }
+  if (!parsed.success) return { errors: parsed.error.issues.map((i) => problem(raw, i)) };
   const doc = parsed.data;
   const errors: string[] = [];
   const unique = (kind: string, ids: string[]) => {
@@ -73,7 +104,7 @@ function resolve(raw: unknown): { errors: string[]; doc?: WardFile; r?: Resolved
   }
   const callings = doc.callings.map((c, i) => {
     const organizationId = orgRef.get(c.organization) ?? orgRef.get(c.organization.toLowerCase());
-    if (!organizationId) errors.push(`callings[${i}] "${c.title}": organization "${c.organization}" is not in the file.`);
+    if (!organizationId) errors.push(`callings, entry ${i + 1} ("${c.title}"): organization "${c.organization}" is not in the file.`);
     return { id: c.key ?? slug(`${c.organization}-${c.title}`), organizationId: organizationId ?? '', title: c.title, multiple: c.multiple };
   });
   unique('Calling', callings.map((c) => c.id));
@@ -87,9 +118,9 @@ function resolve(raw: unknown): { errors: string[]; doc?: WardFile; r?: Resolved
   const personName = new Map(people.map((p) => [p.id, p.name]));
   const holders = new Map<string, string[]>();
   const assignments = doc.assignments.map((a, i) => {
-    if (!personIds.has(a.person)) errors.push(`assignments[${i}]: person "${a.person}" is not in the file. Use the person's key.`);
+    if (!personIds.has(a.person)) errors.push(`assignments, entry ${i + 1}: person "${a.person}" is not in the file. Use the person's key.`);
     const calling = callingById.get(a.calling);
-    if (!calling) errors.push(`assignments[${i}]: calling "${a.calling}" is not in the file. Use the calling's key.`);
+    if (!calling) errors.push(`assignments, entry ${i + 1}: calling "${a.calling}" is not in the file. Use the calling's key.`);
     holders.set(a.calling, [...(holders.get(a.calling) ?? []), a.person]);
     return { personId: a.person, callingId: a.calling, since: a.since ?? null, label: `${personName.get(a.person) ?? a.person} as ${calling?.title ?? a.calling}` };
   });
@@ -100,13 +131,13 @@ function resolve(raw: unknown): { errors: string[]; doc?: WardFile; r?: Resolved
   }
   const openCallings = doc.openCallings.map((o, i) => {
     const calling = callingById.get(o.calling);
-    if (!calling) errors.push(`openCallings[${i}]: calling "${o.calling}" is not in the file. Use the calling's key.`);
+    if (!calling) errors.push(`openCallings, entry ${i + 1}: calling "${o.calling}" is not in the file. Use the calling's key.`);
     return { callingId: o.calling, note: o.note, label: calling?.title ?? o.calling };
   });
   return { errors, doc, r: { organizations, callings, people, assignments, assignees, openCallings } };
 }
 
-const tally = (): Tally => ({ add: 0, update: 0, same: 0 });
+const tally = (): Tally => ({ add: 0, update: 0, same: 0, skipped: 0 });
 
 async function run(ctx: Ctx, raw: unknown, apply: boolean): Promise<ImportPlan> {
   const { errors, doc, r } = resolve(raw);
@@ -116,6 +147,7 @@ async function run(ctx: Ctx, raw: unknown, apply: boolean): Promise<ImportPlan> 
     ward: doc?.ward ?? null,
     counts: { organizations: tally(), callings: tally(), people: tally(), assignments: tally(), assignees: tally(), openCallings: tally() },
     changes: [],
+    leftAlone: [],
   };
   if (!r || errors.length) return plan;
   const { db } = ctx;
@@ -155,9 +187,29 @@ async function run(ctx: Ctx, raw: unknown, apply: boolean): Promise<ImportPlan> 
   const current = await db.query<{ person_id: string; calling_id: string }>('select person_id, calling_id from assignments where ended_on is null');
   const has = new Set(current.map((a) => `${a.person_id}|${a.calling_id}`));
   const multipleById = new Map(r.callings.map((c) => [c.id, c.multiple]));
+  // An old file must not quietly undo a release: what the tracker ended, or is releasing now, stays as the tracker has it.
+  const ended = new Map<string, string>();
+  for (const e of await db.query<{ person_id: string; calling_id: string; ended_on: string }>('select person_id, calling_id, max(ended_on) as ended_on from assignments where ended_on is not null group by person_id, calling_id')) {
+    ended.set(`${e.person_id}|${e.calling_id}`, e.ended_on);
+  }
+  const releasing = new Set(
+    (
+      await db.query<{ person_id: string; calling_id: string }>(
+        "select a.person_id, a.calling_id from changes c join assignments a on a.id = c.assignment_id where c.kind = 'release' and c.status = 'active' and a.ended_on is null",
+      )
+    ).map((c) => `${c.person_id}|${c.calling_id}`),
+  );
   for (const a of r.assignments) {
-    if (has.has(`${a.personId}|${a.callingId}`)) {
+    const pair = `${a.personId}|${a.callingId}`;
+    if (has.has(pair)) {
       plan.counts.assignments.same++;
+      if (releasing.has(pair)) plan.leftAlone.push(`${a.label} is being released on the board. The upload does not change that.`);
+      continue;
+    }
+    const endedOn = ended.get(pair);
+    if (endedOn && !(a.since && a.since > endedOn)) {
+      plan.counts.assignments.skipped++;
+      plan.leftAlone.push(`${a.label} ended in the tracker on ${endedOn}. To record it again, add it on the Directory screen.`);
       continue;
     }
     const other = current.find((c) => c.calling_id === a.callingId);

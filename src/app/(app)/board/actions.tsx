@@ -1,7 +1,7 @@
 'use client';
 // One place for everything the board can do. Dragging, the next-step button and the
 // "Move to" controls all end up here, so each refusal is handled the same way.
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Stage } from '@/domain/types';
 import { ApiError, api, useBoard, useToast, type BoardChange } from '../../ui/api';
 import { needsGroup, stageName, type CardData, type LeaderGroup, type PanelTarget } from './model';
@@ -44,6 +44,12 @@ export function BoardActions({ children }: { children: ReactNode }) {
   const [response, setResponse] = useState<{ changeIds: string[]; preset?: ResponsePreset } | null>(null);
   const [recordOf, setRecordOf] = useState<string | null>(null);
   const opener = useRef<HTMLElement | null>(null);
+  const beforeDialog = useRef<HTMLElement | null>(null);
+  /** Remembers where the keyboard was when a dialog opens, so it can go back there. */
+  const remember = useCallback(() => {
+    const el = document.activeElement;
+    if (el instanceof HTMLElement && el !== document.body && !el.closest('.dialog')) beforeDialog.current = el;
+  }, []);
 
   const openPanel = useCallback((target: PanelTarget) => {
     if (document.activeElement instanceof HTMLElement && !document.activeElement.closest('.sidepanel')) opener.current = document.activeElement;
@@ -77,13 +83,14 @@ export function BoardActions({ children }: { children: ReactNode }) {
       if (out.needs) {
         const targets = stage ? [stage] : changes.map((c) => c.nextStage).filter((s): s is Stage => !!s);
         const target = targets.find((s) => needsGroup(s)) ?? targets[0];
+        remember();
         setWho({ changeIds, stage, group: (target && needsGroup(target)) ?? 'calling', askAppointment: target === 'schedule', message: out.needs });
         return;
       }
       setWho(null);
       if (ok) toast.say(stage ? `Moved to ${stageName(stage)}.` : 'Moved to the next step.');
     },
-    [act, toast],
+    [act, toast, remember],
   );
 
   const respond = useCallback(
@@ -108,9 +115,10 @@ export function BoardActions({ children }: { children: ReactNode }) {
         toast.fail(new Error('Only a call can be declined.'));
         return;
       }
+      remember();
       setResponse({ changeIds: list.map((c) => c.id), preset });
     },
-    [openPanel, toast],
+    [openPanel, toast, remember],
   );
 
   const move = useCallback(
@@ -128,9 +136,25 @@ export function BoardActions({ children }: { children: ReactNode }) {
   const advance = useCallback((changes: BoardChange[]) => send(changes, undefined), [send]);
 
   const responseChanges = response && board ? board.changes.filter((c) => response.changeIds.includes(c.id) && c.status === 'active') : [];
+  const openRecord = useCallback(
+    (personId: string) => {
+      remember();
+      setRecordOf(personId);
+    },
+    [remember],
+  );
+  const dialogOpen = !!who || (!!response && responseChanges.length > 0) || !!recordOf;
+  // When the last dialog closes, the keyboard goes back to where it was, or into the open panel.
+  useEffect(() => {
+    if (dialogOpen) return;
+    const el = beforeDialog.current;
+    beforeDialog.current = null;
+    if (el?.isConnected) el.focus();
+    else if (el) document.querySelector<HTMLElement>('.sidepanel button')?.focus();
+  }, [dialogOpen]);
   const value = useMemo<Actions>(
-    () => ({ panel, openPanel, closePanel, dialogOpen: !!who || !!response || !!recordOf, move, advance, respond, openRecord: setRecordOf }),
-    [panel, openPanel, closePanel, who, response, recordOf, move, advance, respond],
+    () => ({ panel, openPanel, closePanel, dialogOpen, move, advance, respond, openRecord }),
+    [panel, openPanel, closePanel, dialogOpen, move, advance, respond, openRecord],
   );
 
   return (

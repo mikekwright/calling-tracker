@@ -1,10 +1,11 @@
 'use client';
 // Import and export: a ward as one JSON file ("calling-tracker/v1", see docs/import-format.md).
 // A file is always previewed first; nothing is saved until the preview is confirmed.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, useToast } from '../../ui/api';
 import { Icon } from '../../ui/components';
 import s from './directory.module.css';
+import { EXAMPLE } from './example';
 import type { ImportPlan, TabProps } from './types';
 
 const SECTIONS: { key: keyof ImportPlan['counts']; label: string }[] = [
@@ -25,35 +26,6 @@ const FIELDS: { name: string; what: string }[] = [
   { name: 'assignees', what: 'Who can be made responsible for a step: a name and a group, "calling" (extends calls and sets apart) or "recording".' },
   { name: 'openCallings', what: 'Callings to place in Open callings: a calling (its key) and an optional note.' },
 ];
-
-/** A small valid file with invented names, to start from. */
-const EXAMPLE = {
-  format: 'calling-tracker/v1',
-  ward: 'Example Ward (invented names)',
-  organizations: [
-    { key: 'primary', name: 'Primary' },
-    { key: 'music', name: 'Music' },
-  ],
-  callings: [
-    { key: 'primary-president', organization: 'primary', title: 'Primary President' },
-    { key: 'primary-teacher', organization: 'primary', title: 'Primary Teacher', multiple: true },
-    { key: 'ward-organist', organization: 'music', title: 'Ward Organist' },
-  ],
-  people: [
-    { key: 'ann-able', name: 'Ann Able', notes: 'Plays the piano' },
-    { key: 'bea-birch', name: 'Bea Birch' },
-    { key: 'cal-dorn', name: 'Cal Dorn' },
-  ],
-  assignments: [
-    { person: 'bea-birch', calling: 'primary-president', since: '2024-03-10' },
-    { person: 'cal-dorn', calling: 'primary-teacher' },
-  ],
-  assignees: [
-    { key: 'bishop-hall', name: 'Bishop Hall', group: 'calling' },
-    { key: 'clerk-lee', name: 'Clerk Lee', group: 'recording' },
-  ],
-  openCallings: [{ calling: 'ward-organist', note: 'Needed for Sunday services' }],
-};
 
 function download(name: string, data: unknown) {
   const url = URL.createObjectURL(new Blob([`${JSON.stringify(data, null, 2)}\n`], { type: 'application/json' }));
@@ -92,13 +64,27 @@ export function TransferTab({ change, isAdmin }: TabProps) {
   const [result, setResult] = useState<ImportPlan | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // Keyboard and screen reader users are taken to what just appeared: the review, then the result.
+  const reviewRef = useRef<HTMLHeadingElement>(null);
+  const resultRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (checked) reviewRef.current?.focus();
+  }, [checked]);
+  useEffect(() => {
+    if (result) resultRef.current?.focus();
+  }, [result]);
+
   const check = async (source: string, text: string) => {
     setResult(null);
+    if (!text.trim()) {
+      setChecked({ source, unreadable: 'This file is empty.' });
+      return;
+    }
     let json: unknown;
     try {
       json = JSON.parse(text);
     } catch (err) {
-      setChecked({ source, unreadable: `This is not a JSON file the tracker can read (${err instanceof Error ? err.message : 'it could not be parsed'}).` });
+      setChecked({ source, unreadable: `This is not JSON the tracker can read (${err instanceof Error ? err.message : 'it could not be parsed'}). Compare it with the example on this page.` });
       return;
     }
     setBusy(true);
@@ -109,6 +95,22 @@ export function TransferTab({ change, isAdmin }: TabProps) {
       toast.fail(err);
     }
     setBusy(false);
+  };
+
+  const chooseFile = async (input: HTMLInputElement) => {
+    const file = input.files?.[0];
+    if (!file) return;
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      toast.fail(new Error('That file could not be read. Choose it again.'));
+      return;
+    } finally {
+      // Cleared so that choosing the same file again, after fixing it, is checked again.
+      input.value = '';
+    }
+    await check(file.name, text);
   };
 
   const confirm = async () => {
@@ -123,7 +125,6 @@ export function TransferTab({ change, isAdmin }: TabProps) {
     setResult(done);
     setChecked(null);
     setPasted('');
-    if (fileRef.current) fileRef.current.value = '';
   };
 
   const exportWard = async () => {
@@ -157,10 +158,8 @@ export function TransferTab({ change, isAdmin }: TabProps) {
                 className={s.file}
                 type="file"
                 accept=".json,application/json"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (file) await check(file.name, await file.text());
-                }}
+                disabled={busy}
+                onChange={(e) => void chooseFile(e.currentTarget)}
               />
             </div>
             <div className="field">
@@ -172,7 +171,7 @@ export function TransferTab({ change, isAdmin }: TabProps) {
                 Check pasted text
               </button>
             </div>
-            <p className="sub">Choosing a file only checks it and shows what it would do.</p>
+            <p className="sub">Choosing a file or checking pasted text only shows what it would do. Nothing is saved until you confirm.</p>
           </section>
         ) : (
           <section className="panel stack" aria-labelledby="import-head">
@@ -182,8 +181,8 @@ export function TransferTab({ change, isAdmin }: TabProps) {
         )}
 
         {isAdmin && checked ? (
-          <section className="panel stack" style={{ gap: 14 }} aria-labelledby="review-head" aria-live="polite">
-            <h3 id="review-head" className={s.step}>
+          <section className="panel stack" style={{ gap: 14 }} aria-labelledby="review-head">
+            <h3 id="review-head" ref={reviewRef} tabIndex={-1} className={`${s.step} ${s.focusTarget}`}>
               <span className={s.stepNumber}>2</span> Review before saving
             </h3>
             <p className="sub">
@@ -197,7 +196,7 @@ export function TransferTab({ change, isAdmin }: TabProps) {
                 </span>
                 <div className="stack" style={{ gap: 6 }}>
                   <strong>
-                    {things(problems.length, 'problem')} in this file. Nothing can be imported until {problems.length === 1 ? 'it is' : 'they are'} fixed.
+                    {things(problems.length, 'problem')} in this file. Nothing can be imported until {problems.length === 1 ? 'it is' : 'they are'} fixed. Fix the file and choose it again.
                   </strong>
                   <ul className={s.bullets}>
                     {problems.map((p, i) => (
@@ -207,7 +206,7 @@ export function TransferTab({ change, isAdmin }: TabProps) {
                 </div>
               </div>
             ) : null}
-            {plan && !checked.unreadable ? <Counts plan={plan} /> : null}
+            {plan && (plan.ok || changes > 0) ? <Counts plan={plan} /> : null}
             {plan && plan.changes.length ? (
               <div className="stack" style={{ gap: 6 }}>
                 <span className="label">What would change</span>
@@ -219,18 +218,21 @@ export function TransferTab({ change, isAdmin }: TabProps) {
                 {changes > plan.changes.length ? <p className="sub">Showing the first {plan.changes.length}.</p> : null}
               </div>
             ) : null}
-            {plan && plan.ok && changes === 0 ? <p>Nothing would change. Everything in this file is already in the tracker.</p> : null}
-            <p className="sub">Nothing is saved until you confirm. An import adds and updates; it never deletes.</p>
+            {plan ? <LeftAlone lines={plan.leftAlone} /> : null}
+            {plan && plan.ok && changes === 0 ? <p>{plan.leftAlone.length ? 'Nothing would change.' : 'Nothing would change. Everything in this file is already in the tracker.'}</p> : null}
+            <p className="sub" id="confirm-note">
+              {problems.length ? 'Confirm is off while the file has problems.' : plan?.ok && changes === 0 ? 'There is nothing to confirm.' : 'Nothing is saved until you confirm. An import adds and updates; it never deletes.'}
+            </p>
             <div className="row wrap">
-              <button type="button" className="btn primary" onClick={confirm} disabled={busy || !plan?.ok || changes === 0}>
-                {plan?.ok && changes > 0 ? `Import ${things(changes, 'change')}` : 'Import'}
+              <button type="button" className="btn primary" onClick={confirm} disabled={busy || !plan?.ok || changes === 0} aria-describedby="confirm-note">
+                {plan?.ok && changes > 0 ? `Confirm: import ${things(changes, 'change')}` : 'Confirm import'}
               </button>
               <button
                 type="button"
                 className="btn"
                 onClick={() => {
                   setChecked(null);
-                  if (fileRef.current) fileRef.current.value = '';
+                  fileRef.current?.focus();
                 }}
               >
                 Discard
@@ -240,17 +242,18 @@ export function TransferTab({ change, isAdmin }: TabProps) {
         ) : null}
 
         {result ? (
-          <section className="panel stack" style={{ gap: 14 }} aria-labelledby="result-head" role="status">
-            <h3 id="result-head" className={s.step}>
+          <section className="panel stack" style={{ gap: 14 }} aria-labelledby="result-head">
+            <h3 id="result-head" ref={resultRef} tabIndex={-1} className={`${s.step} ${s.focusTarget}`}>
               <span className={s.stepNumber}>
                 <Icon name="check" />
               </span>{' '}
               Imported
             </h3>
             <p>
-              Saved: {total(result, 'add')} added, {total(result, 'update')} updated, {total(result, 'same')} already there.
+              Saved: {total(result, 'add')} added, {total(result, 'update')} updated, {total(result, 'same') + result.counts.assignments.skipped} left alone.
             </p>
             <Counts plan={result} done />
+            <LeftAlone lines={result.leftAlone} done />
           </section>
         ) : null}
 
@@ -306,6 +309,26 @@ export function TransferTab({ change, isAdmin }: TabProps) {
   );
 }
 
+/** Current callings the file lists that the tracker ended or is releasing. Shown apart from problems: they stop nothing. */
+function LeftAlone({ lines, done }: { lines: string[]; done?: boolean }) {
+  if (!lines.length) return null;
+  return (
+    <div className="notice release">
+      <div className="stack" style={{ gap: 6 }}>
+        <strong>
+          {done ? 'Left alone' : 'Would be left alone'}: {things(lines.length, 'current calling')} in this file that the tracker has ended or is releasing
+        </strong>
+        <ul className={s.bullets}>
+          {lines.map((line, i) => (
+            <li key={i}>{line}</li>
+          ))}
+        </ul>
+        <span>An upload never undoes a release. This is not a problem with the file.</span>
+      </div>
+    </div>
+  );
+}
+
 function Counts({ plan, done }: { plan: ImportPlan; done?: boolean }) {
   return (
     <table className={s.counts}>
@@ -315,7 +338,7 @@ function Counts({ plan, done }: { plan: ImportPlan; done?: boolean }) {
           <th scope="col">Section</th>
           <th scope="col">{done ? 'Added' : 'Add'}</th>
           <th scope="col">{done ? 'Updated' : 'Update'}</th>
-          <th scope="col">Unchanged</th>
+          <th scope="col">Left alone</th>
         </tr>
       </thead>
       <tbody>
@@ -326,7 +349,7 @@ function Counts({ plan, done }: { plan: ImportPlan; done?: boolean }) {
               <th scope="row">{sec.label}</th>
               <td className={c.add ? s.strong : undefined}>{c.add}</td>
               <td className={c.update ? s.strong : undefined}>{c.update}</td>
-              <td>{c.same}</td>
+              <td>{c.same + c.skipped}</td>
             </tr>
           );
         })}

@@ -1,0 +1,13 @@
+node_modules/
+.next/
+.data/
+result
+result-*
+.env
+.env.local
+*.tsbuildinfo
+next-env.d.ts
+.direnv/
+
+# Working copies used by parallel agent sessions; never part of the project.
+.claude/worktrees/

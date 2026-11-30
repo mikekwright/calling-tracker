@@ -67,3 +67,31 @@ These are Michael's standards. They apply to every session, and they add to the 
 7. Tell the manager session the pull request is ready, if you were given its id.
 
 The manager's side (starting sessions, linking, merging, archiving) is in the `ticket-session` skill.
+
+## This repository
+
+Calling Tracker: a board for a ward's calling changes, from proposal to complete.
+
+### Hard rules
+- **No real people.** Sample data, tests, screenshots and commit messages use invented names only.
+- **No design files in the repository.** Mockups live on the design canvas and in the tracker.
+- **No connection to Church systems.** Data is typed in or uploaded as JSON (`docs/import-format.md`).
+- **Nothing is served without sign-in** except in `AUTH_MODE=dev`, which is refused in production.
+
+### Layout
+- `src/db/` – one adapter over two Postgres backends (`pg` when `DATABASE_URL` is set, PGlite otherwise) and the migrations, kept in code.
+- `src/domain/` – all behaviour. `workflow.ts` holds the rules; `board.ts` the read queries; `transfer.ts` JSON import/export; `seed.ts` the sample ward.
+- `src/server/` – `api.ts` is the whole JSON API (one catch-all route); `auth.ts` and `passkeys.ts` handle sign-in.
+- `src/app/` – the Next.js pages. Screens call the API only; they never import `src/db` or the rule functions.
+- `tests/` – Vitest, running against in-process Postgres.
+
+### Conventions
+- A rule that refuses something throws `RuleError(code, message)`; the message is shown to people as written, so write it for them.
+- Every change to data goes through a function in `src/domain` and writes an event with the actor.
+- Each change (one call or one release) carries its own stage. A card is a group of changes sharing a stage; never store cards.
+- Controls are at least 44 px and work with keyboard, mouse and touch. Desktop, tablet and phone are equal.
+
+### Commands
+- `npm run dev` – local server on an in-process database in `.data/` (`SEED=1 AUTH_MODE=dev npm run dev` for sample data).
+- `npm test`, `npm run typecheck`, `npm run build`.
+- `nix run` – local Postgres with sample data; `nix develop` – tools.

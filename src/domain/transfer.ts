@@ -30,6 +30,36 @@ export const slug = (s: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '') || 'item';
 
+const KINDS: Record<string, string> = { string: 'text in quotes', boolean: 'true or false', array: 'a list in [ ]', object: 'an entry in { }' };
+
+/** One problem with the shape of the file, said the way the rest are: which entry, which field, what is wrong. */
+function problem(raw: unknown, issue: z.core.$ZodIssue): string {
+  const path = issue.path;
+  if (path.length === 0) return `This is not a ward file. It must be one JSON object that starts with "format": "${FORMAT}".`;
+  const value = path.reduce<unknown>((v, k) => (v && typeof v === 'object' ? (v as Record<PropertyKey, unknown>)[k] : undefined), raw);
+  const field = typeof path[path.length - 1] === 'string' ? `"${String(path[path.length - 1])}"` : 'it';
+  let where = '';
+  if (typeof path[1] === 'number') {
+    const entry = (raw as Record<string, unknown[]>)[String(path[0])][path[1]] as Record<string, unknown> | null;
+    const called = entry && typeof entry === 'object' ? [entry.name, entry.title, entry.key].find((v) => typeof v === 'string' && v.trim()) : undefined;
+    where = `${String(path[0])}, entry ${path[1] + 1}${called ? ` ("${called}")` : ''}: `;
+  }
+  switch (issue.code) {
+    case 'invalid_type':
+      return `${where}${field} ${value === undefined ? 'is missing' : `must be ${KINDS[issue.expected] ?? issue.expected}`}.`;
+    case 'too_small':
+      return `${where}${field} is empty.`;
+    case 'too_big':
+      return `${where}${field} is too long (at most ${issue.maximum} characters).`;
+    case 'invalid_value':
+      return `${where}${field} must be ${issue.values.map((v) => `"${String(v)}"`).join(' or ')}.`;
+    case 'invalid_format':
+      return `${where}${field} must be a date written like 2024-03-10.`;
+    default:
+      return `${where}${field}: ${issue.message}`;
+  }
+}
+
 type Tally = { add: number; update: number; same: number };
 export interface ImportPlan {
   ok: boolean;
@@ -52,9 +82,7 @@ interface Resolved {
 /** Checks the file and works out ids and references without touching the database. */
 function resolve(raw: unknown): { errors: string[]; doc?: WardFile; r?: Resolved } {
   const parsed = wardFileSchema.safeParse(raw);
-  if (!parsed.success) {
-    return { errors: parsed.error.issues.map((i) => `${i.path.join('.') || 'file'}: ${i.message}`) };
-  }
+  if (!parsed.success) return { errors: parsed.error.issues.map((i) => problem(raw, i)) };
   const doc = parsed.data;
   const errors: string[] = [];
   const unique = (kind: string, ids: string[]) => {
@@ -73,7 +101,7 @@ function resolve(raw: unknown): { errors: string[]; doc?: WardFile; r?: Resolved
   }
   const callings = doc.callings.map((c, i) => {
     const organizationId = orgRef.get(c.organization) ?? orgRef.get(c.organization.toLowerCase());
-    if (!organizationId) errors.push(`callings[${i}] "${c.title}": organization "${c.organization}" is not in the file.`);
+    if (!organizationId) errors.push(`callings, entry ${i + 1} ("${c.title}"): organization "${c.organization}" is not in the file.`);
     return { id: c.key ?? slug(`${c.organization}-${c.title}`), organizationId: organizationId ?? '', title: c.title, multiple: c.multiple };
   });
   unique('Calling', callings.map((c) => c.id));
@@ -87,9 +115,9 @@ function resolve(raw: unknown): { errors: string[]; doc?: WardFile; r?: Resolved
   const personName = new Map(people.map((p) => [p.id, p.name]));
   const holders = new Map<string, string[]>();
   const assignments = doc.assignments.map((a, i) => {
-    if (!personIds.has(a.person)) errors.push(`assignments[${i}]: person "${a.person}" is not in the file. Use the person's key.`);
+    if (!personIds.has(a.person)) errors.push(`assignments, entry ${i + 1}: person "${a.person}" is not in the file. Use the person's key.`);
     const calling = callingById.get(a.calling);
-    if (!calling) errors.push(`assignments[${i}]: calling "${a.calling}" is not in the file. Use the calling's key.`);
+    if (!calling) errors.push(`assignments, entry ${i + 1}: calling "${a.calling}" is not in the file. Use the calling's key.`);
     holders.set(a.calling, [...(holders.get(a.calling) ?? []), a.person]);
     return { personId: a.person, callingId: a.calling, since: a.since ?? null, label: `${personName.get(a.person) ?? a.person} as ${calling?.title ?? a.calling}` };
   });
@@ -100,7 +128,7 @@ function resolve(raw: unknown): { errors: string[]; doc?: WardFile; r?: Resolved
   }
   const openCallings = doc.openCallings.map((o, i) => {
     const calling = callingById.get(o.calling);
-    if (!calling) errors.push(`openCallings[${i}]: calling "${o.calling}" is not in the file. Use the calling's key.`);
+    if (!calling) errors.push(`openCallings, entry ${i + 1}: calling "${o.calling}" is not in the file. Use the calling's key.`);
     return { callingId: o.calling, note: o.note, label: calling?.title ?? o.calling };
   });
   return { errors, doc, r: { organizations, callings, people, assignments, assignees, openCallings } };

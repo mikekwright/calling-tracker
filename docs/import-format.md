@@ -1,8 +1,8 @@
 # Ward file format (`calling-tracker/v1`)
 
-One JSON file describes a ward's directory: its organizations, callings, people, who serves where, and who can be made responsible for a step. Upload it under **Directory → Import**, or build the same thing by hand on the Directory screens. Nothing is read from any Church system.
+One JSON file describes a ward's directory: its organizations, callings, people, who serves where, and who can be made responsible for a step. Upload it under **Directory → Import and export**, or build the same thing by hand on the Directory screens. Nothing is read from any Church system.
 
-A complete example with invented people is in [`data/sample-ward.json`](../data/sample-ward.json).
+A complete example with invented people is in [`data/sample-ward.json`](../data/sample-ward.json). The Import and export tab also has a **Download an example** button that gives a small valid file to start from.
 
 ## Shape
 
@@ -62,8 +62,14 @@ Each organization, calling, person and assignee has a `key`: a short, stable nam
 - **Adds and updates only.** Entries in the file are added or updated by key. Entries not in the file are left alone; nothing is deleted.
 - **Current callings are added, never ended.** If the file says someone serves in a calling and the tracker does not know it, it is recorded. A calling someone no longer holds is ended on the Directory screen or by moving a release through the board.
 - **Uploading the same file twice changes nothing** the second time.
-- **Problems stop the whole upload.** Unknown references, duplicate keys, or two people in a calling not marked `multiple` are listed with the item at fault, and nothing is saved.
+- **Problems stop the whole upload.** Each is listed with the entry at fault, counted from 1 within its section, for example `people, entry 2 ("bea"): "name" is missing.` Nothing is saved while there are any. They are:
+  - a missing or wrongly typed field, or a `format` other than `calling-tracker/v1`;
+  - a reference to an organization, person or calling that is not in the file (references are looked up in the file, not in the tracker, so include the people and callings an assignment names);
+  - the same key twice in one section;
+  - two people in a calling not marked `multiple`, or the same person twice in one calling;
+  - a current calling for a one-person calling that the tracker already shows someone else in.
+- **Only admins** can import or export.
 
 ## Export
 
-**Directory → Export** downloads the current directory in this same format. Use it as a backup, or to move to another database. Changes in progress on the board are not part of the file.
+**Directory → Import and export → Export ward file** downloads the current directory in this same format, as `ward-YYYY-MM-DD.json`. Use it as a backup, or to move to another database. Changes in progress on the board are not part of the file.

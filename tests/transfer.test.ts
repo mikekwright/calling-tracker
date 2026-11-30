@@ -4,6 +4,7 @@ import { getBoard } from '@/domain/board';
 import { isEmpty, seed } from '@/domain/seed';
 import { applyImport, exportWard, previewImport } from '@/domain/transfer';
 import { STAGES } from '@/domain/types';
+import { EXAMPLE } from '../src/app/(app)/directory/example';
 import { NOW, ctxOf, expectRule, freshDb } from './helpers';
 
 describe('JSON import and export', () => {
@@ -37,6 +38,31 @@ describe('JSON import and export', () => {
     expect((await applyImport(ctxOf(other), out)).counts.people.add).toBe(30);
   });
 
+  it('exports the same directory the test-data file describes, from an empty database', async () => {
+    const db = await freshDb();
+    await applyImport(ctxOf(db), sample);
+    const out = await exportWard(ctxOf(db));
+    // Order is the export's own; nothing else may differ.
+    const sorted = (list: object[]) => list.map((item) => JSON.stringify(Object.entries(item).sort())).sort();
+    expect(sorted(out.organizations)).toEqual(sorted(sample.organizations));
+    expect(sorted(out.callings)).toEqual(sorted(sample.callings));
+    expect(sorted(out.people)).toEqual(sorted(sample.people));
+    expect(sorted(out.assignments)).toEqual(sorted(sample.assignments));
+    expect(sorted(out.assignees)).toEqual(sorted(sample.assignees));
+    expect(sorted(out.openCallings)).toEqual(sorted(sample.openCallings));
+    // And the copy made from the export exports the same again.
+    const other = await freshDb();
+    await applyImport(ctxOf(other), out);
+    expect(await exportWard(ctxOf(other))).toEqual(out);
+  });
+
+  it('accepts the example offered on the Import and export screen', async () => {
+    const db = await freshDb();
+    const plan = await applyImport(ctxOf(db), EXAMPLE);
+    expect(plan.counts).toMatchObject({ organizations: { add: 2 }, callings: { add: 3 }, people: { add: 3 }, assignments: { add: 2 }, assignees: { add: 2 }, openCallings: { add: 1 } });
+    for (const t of Object.values((await previewImport(ctxOf(db), EXAMPLE)).counts)) expect(t.add + t.update).toBe(0);
+  });
+
   it('updates a renamed person instead of adding a second one', async () => {
     const db = await freshDb();
     await applyImport(ctxOf(db), sample);
@@ -61,6 +87,32 @@ describe('JSON import and export', () => {
   it('refuses a file in the wrong format', async () => {
     const db = await freshDb();
     expect((await previewImport(ctxOf(db), { format: 'something-else' })).ok).toBe(false);
+  });
+
+  it('names the entry and the field when the file has the wrong shape', async () => {
+    const db = await freshDb();
+    const bad = { format: 'calling-tracker/v2', people: [{ key: 'ann', name: 'Ann Able' }, { key: 'bea' }, { name: 7 }], assignees: [{ name: 'Clerk Lee', group: 'clerks' }], assignments: [{ person: 'ann', calling: 'x', since: 'March' }], callings: 'none' };
+    expect((await previewImport(ctxOf(db), bad)).errors.sort()).toEqual([
+      '"callings" must be a list in [ ].',
+      '"format" must be "calling-tracker/v1".',
+      'assignees, entry 1 ("Clerk Lee"): "group" must be "calling" or "recording".',
+      'assignments, entry 1: "since" must be a date written like 2024-03-10.',
+      'people, entry 2 ("bea"): "name" is missing.',
+      'people, entry 3: "name" must be text in quotes.',
+    ]);
+    for (const notAFile of [null, [], 'text', 5]) expect((await previewImport(ctxOf(db), notAFile)).errors).toEqual(['This is not a ward file. It must be one JSON object that starts with "format": "calling-tracker/v1".']);
+    expect((await previewImport(ctxOf(db), { format: 'calling-tracker/v1', people: [null, { name: ' ' }] })).errors).toEqual(['people, entry 1: it must be an entry in { }.', 'people, entry 2: "name" is empty.']);
+    expect(await isEmpty(db)).toBe(true);
+  });
+
+  it('refuses a current calling when someone else already holds that one-person calling', async () => {
+    const db = await freshDb();
+    await applyImport(ctxOf(db), EXAMPLE);
+    const other = { ...EXAMPLE, assignments: [{ person: 'ann-able', calling: 'primary-president' }] };
+    const preview = await previewImport(ctxOf(db), other);
+    expect(preview.ok).toBe(false);
+    expect(preview.errors).toEqual(['Ann Able as Primary President: the tracker already has someone else in that one-person calling. End that in the directory first.']);
+    await expectRule(applyImport(ctxOf(db), other), 'BAD_FILE');
   });
 });
 

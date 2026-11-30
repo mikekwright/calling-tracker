@@ -3,9 +3,6 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { api, useBoard, useToast, type BoardChange } from '../../ui/api';
 import { Badge, Chip, plural } from '../../ui/components';
-import { PersonRecord } from '../board/PersonRecord';
-import { shortDate } from '../board/model';
-import '../board/board.css';
 import './archive.css';
 
 interface ArchiveItem {
@@ -25,6 +22,9 @@ const KINDS: { kind: Kind; label: string }[] = [
   { kind: 'release', label: 'Releases' },
 ];
 const MONTH = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' });
+const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+/** The API returns at most this many, newest first. */
+const LIMIT = 300;
 
 /** One row per person per day, so a call and the releases that went with it read together. */
 function groupByMonth(items: ArchiveItem[]) {
@@ -34,7 +34,7 @@ function groupByMonth(items: ArchiveItem[]) {
     const name = MONTH.format(at);
     let month = months[months.length - 1];
     if (!month || month.name !== name) months.push((month = { name, rows: [] }));
-    const date = shortDate(at);
+    const date = DAY.format(at);
     let row = month.rows[month.rows.length - 1];
     if (!row || row.personId !== item.personId || row.date !== date) month.rows.push((row = { key: item.id, date, personId: item.personId, personName: item.personName, items: [] }));
     row.items.push(item);
@@ -42,6 +42,8 @@ function groupByMonth(items: ArchiveItem[]) {
   for (const m of months) for (const r of m.rows) r.items.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'call' ? -1 : 1));
   return months;
 }
+
+const daysLeftText = (left: number, of: number) => (left <= 0 ? `Last day of ${of}` : `${plural(left, 'day')} left of ${of}`);
 
 export default function Page() {
   const { board, loading } = useBoard();
@@ -51,7 +53,7 @@ export default function Page() {
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<Kind>('');
   const [items, setItems] = useState<ArchiveItem[] | null>(null);
-  const [recordOf, setRecordOf] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   const version = board?.version;
 
   // Search a moment after typing stops.
@@ -66,10 +68,15 @@ export default function Page() {
     if (q) params.set('q', q);
     if (kind) params.set('kind', kind);
     api<ArchiveItem[]>('GET', `archive${params.size ? `?${params}` : ''}`)
-      .then((rows) => !stop && setItems(rows))
+      .then((rows) => {
+        if (stop) return;
+        setItems(rows);
+        setFailed(false);
+      })
       .catch((err) => {
         if (stop) return;
-        setItems([]);
+        // Keep what is already shown when a background refresh fails; say so only when there is nothing to show.
+        setFailed(true);
         toast.fail(err);
       });
     return () => {
@@ -101,26 +108,20 @@ export default function Page() {
           <div className="empty">Loading…</div>
         ) : still.length ? (
           <ul className="ar-still">
-            {still.map((p) => {
-              const left = Math.max(...p.changes.map((c) => c.daysLeft ?? 0));
-              return (
-                <li key={p.personId} className="card">
-                  <button type="button" className="ar-person" onClick={() => setRecordOf(p.personId)}>
-                    {p.name}
-                  </button>
-                  <div className="row wrap">
-                    {p.changes.map((c) => (
-                      <Chip key={c.id} kind={c.kind} word>
-                        {c.callingTitle}
-                      </Chip>
-                    ))}
+            {still.map((p) => (
+              <li key={p.personId} className="card">
+                <span className="ar-person">{p.name}</span>
+                {/* Each change leaves the board on its own day. */}
+                {p.changes.map((c) => (
+                  <div key={c.id} className="ar-left">
+                    <Chip kind={c.kind} word>
+                      {c.callingTitle}
+                    </Chip>
+                    <Badge icon="clock">{daysLeftText(c.daysLeft ?? 0, days)}</Badge>
                   </div>
-                  <div className="row">
-                    <Badge>{left === 0 ? 'Last day' : `${plural(left, 'day')} left`}</Badge>
-                  </div>
-                </li>
-              );
-            })}
+                ))}
+              </li>
+            ))}
           </ul>
         ) : (
           <div className="empty">Nothing here</div>
@@ -150,7 +151,7 @@ export default function Page() {
           {items ? plural(items.length, 'result') : ''}
         </div>
         {!items ? (
-          <div className="empty">Loading…</div>
+          <div className="empty">{failed ? 'The archive could not be loaded. It will try again when you change the search.' : 'Loading…'}</div>
         ) : !items.length ? (
           <div className="empty">{q || kind ? 'Nothing in the archive matches that.' : 'Nothing has been completed yet.'}</div>
         ) : (
@@ -162,9 +163,7 @@ export default function Page() {
                   {m.rows.map((r) => (
                     <li key={r.key} className="ar-row">
                       <span className="ar-date">{r.date}</span>
-                      <button type="button" className="ar-person" onClick={() => setRecordOf(r.personId)}>
-                        {r.personName}
-                      </button>
+                      <span className="ar-person">{r.personName}</span>
                       <span className="ar-chips">
                         {r.items.map((i) => (
                           <Chip key={i.id} kind={i.kind} word>
@@ -178,11 +177,10 @@ export default function Page() {
                 </ul>
               </section>
             ))}
+            {items.length >= LIMIT ? <p className="sub ar-more">Showing the latest {LIMIT}. Search to find older ones.</p> : null}
           </div>
         )}
       </section>
-
-      {recordOf ? <PersonRecord personId={recordOf} onClose={() => setRecordOf(null)} /> : null}
     </div>
   );
 }

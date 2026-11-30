@@ -1,27 +1,28 @@
 /* The archive screen. Prefixed ar-. Table-like rows on desktop and tablet, stacked on a phone. */
 .ar-page { display: flex; flex-direction: column; gap: 24px; padding-top: 4px; }
 .ar-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-.ar-still { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
-.ar-still .card { padding: 6px 16px 14px; border-radius: 16px; }
-.ar-person { min-height: var(--tap); padding: 0; border: 0; border-radius: 8px; background: none; text-align: left; font-size: 15px; font-weight: 600; cursor: pointer; }
-.ar-person:hover { text-decoration: underline; }
+.ar-still { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.ar-still .card { padding: 14px 16px; border-radius: 16px; }
+.ar-person { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.ar-left { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .ar-filters { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .ar-search { flex: 0 1 320px; }
 .ar-kind { border-radius: 22px; }
 .ar-list { padding: 6px 16px 8px; }
 .ar-list ul { margin: 0; padding: 0; list-style: none; }
 .ar-month { margin: 0; padding: 14px 0 8px; }
-.ar-row { min-height: 56px; padding: 6px 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: 72px minmax(140px, 220px) minmax(0, 1fr) minmax(0, 200px); align-items: center; gap: 4px 16px; }
+.ar-row { min-height: 56px; padding: 6px 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: 64px minmax(120px, 200px) minmax(0, 1fr) auto; align-items: center; gap: 4px 16px; }
 .ar-date { color: var(--sub); font-size: 13px; font-weight: 600; }
 .ar-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ar-org { text-align: right; }
+.ar-more { padding: 12px 0 8px; border-top: 1px solid var(--line); }
 
 @media (max-width: 699px) {
   .ar-still { grid-template-columns: 1fr; }
   .ar-search { flex: 1 1 100%; }
   .ar-list { padding: 2px 14px 6px; }
-  .ar-row { grid-template-columns: 56px minmax(0, 1fr); align-items: start; padding: 6px 0 12px; }
-  .ar-date { padding-top: 13px; }
+  .ar-row { grid-template-columns: 56px minmax(0, 1fr); align-items: start; padding: 12px 0; }
+  .ar-date { padding-top: 2px; }
   .ar-chips, .ar-org { grid-column: 2; }
   .ar-org { text-align: left; }
 }

@@ -24,7 +24,6 @@ export default function StartPage() {
   const { board, readOnly, loading, act } = useBoard();
   const [view, setView] = useState<'openings' | 'people'>('openings');
   const [expanded, setExpanded] = useState<string[]>([]);
-  const [pickingFor, setPickingFor] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<Open>(null);
   const close = () => setOpen(null);
@@ -32,7 +31,6 @@ export default function StartPage() {
   if (!board) return <div className="empty">{loading ? 'Loading…' : 'The board could not be loaded. Reload the page to try again.'}</div>;
 
   const people = board.peopleWithoutCalling.filter((p) => matches(q, p.name, p.notes));
-  const openCallingIds = board.openings.map((o) => o.callingId);
   const selecting = open?.kind === 'select' ? board.openings.find((o) => o.id === open.openingId) : undefined;
   const selected = open?.kind === 'select' ? selecting?.proposals.find((p) => p.id === open.proposalId) : undefined;
   const vacating = open?.kind === 'vacant' ? board.openings.find((o) => o.id === open.openingId) : undefined;
@@ -106,22 +104,13 @@ export default function StartPage() {
           {people.length === 0 ? <div className="empty">{q.trim() ? `No one without a calling matches “${q}”.` : 'Everyone has a calling or a call in progress.'}</div> : null}
           <ul className={s.list}>
             {people.map((p) => (
-              <PersonCard
-                key={p.id}
-                board={board}
-                person={p}
-                openCallingIds={openCallingIds}
-                picking={pickingFor === p.id}
-                readOnly={readOnly}
-                onPicking={(on) => setPickingFor(on ? p.id : null)}
-                onPick={(c) => setOpen({ kind: 'propose', personId: p.id, callingId: c.id })}
-              />
+              <PersonCard key={p.id} person={p} readOnly={readOnly} onPropose={() => setOpen({ kind: 'propose', personId: p.id })} />
             ))}
           </ul>
         </section>
       </div>
 
-      {open?.kind === 'propose' ? <ProposeDialog personId={open.personId} callingId={open.callingId} onClose={close} onDone={() => setPickingFor(null)} /> : null}
+      {open?.kind === 'propose' ? <ProposeDialog personId={open.personId} callingId={open.callingId} onClose={close} /> : null}
       {open?.kind === 'release' ? <ReleaseDialog onClose={close} /> : null}
       {open?.kind === 'addOpening' ? <AddOpeningDialog board={board} onClose={close} /> : null}
       {selecting && selected ? <SelectDialog board={board} opening={selecting} proposal={selected} onClose={close} /> : null}
@@ -163,7 +152,7 @@ function candidateLine(board: Board, p: OpeningProposal): string {
 }
 
 function OpeningRow({ board, opening: o, expanded, readOnly, onToggle, onPropose, onSelect, onRemove, onVacant }: OpeningRowProps) {
-  const mark = openingSeat(o, board.today);
+  const mark = openingSeat(o);
   const proposed = o.proposals.filter((p) => p.status === 'proposed');
   const declined = o.proposals.filter((p) => p.status === 'declined');
   const bodyId = `opening-${o.id}`;
@@ -176,7 +165,7 @@ function OpeningRow({ board, opening: o, expanded, readOnly, onToggle, onPropose
         : 'No one proposed. Open to propose or leave vacant.';
   return (
     <li className={`${s.opening} ${expanded ? s.openingOn : ''}`}>
-      <button type="button" className={s.openingHead} aria-expanded={expanded} aria-controls={bodyId} onClick={onToggle}>
+      <button type="button" className={s.openingHead} aria-expanded={expanded} aria-controls={expanded ? bodyId : undefined} onClick={onToggle}>
         <span className={s.openingTitle}>
           <span className={s.name}>{o.title}</span>
           <span className="sub">{o.organization}</span>
@@ -243,26 +232,10 @@ function OpeningRow({ board, opening: o, expanded, readOnly, onToggle, onPropose
   );
 }
 
-interface PersonCardProps {
-  board: Board;
-  person: PersonWithout;
-  openCallingIds: string[];
-  picking: boolean;
-  readOnly: boolean;
-  onPicking: (on: boolean) => void;
-  onPick: (calling: BoardCalling) => void;
-}
-
-function PersonCard({ board, person, openCallingIds, picking, readOnly, onPicking, onPick }: PersonCardProps) {
+function PersonCard({ person, readOnly, onPropose }: { person: PersonWithout; readOnly: boolean; onPropose: () => void }) {
   const proposals = person.proposals as PersonProposal[];
-  const proposedFor = new Map(proposals.map((p) => [p.callingId, p]));
-  const blocked = (c: BoardCalling) => {
-    if (proposedFor.has(c.id)) return 'Already a candidate';
-    const declined = board.openings.find((o) => o.callingId === c.id)?.proposals.find((p) => p.personId === person.id && p.status === 'declined');
-    return declined ? `Declined · ${declined.declineReason || 'no reason recorded'}` : callingBusy(board, c);
-  };
   return (
-    <li className={`${s.person} ${picking ? s.personOn : ''}`}>
+    <li className={s.person}>
       <div className={s.personHead}>
         <Avatar name={person.name} />
         <div className={s.personText}>
@@ -270,27 +243,22 @@ function PersonCard({ board, person, openCallingIds, picking, readOnly, onPickin
           <span className="sub">{person.notes || 'No calling'}</span>
         </div>
         {readOnly ? null : (
-          <button type="button" className="btn soft" aria-expanded={picking} onClick={() => onPicking(!picking)}>
-            {picking ? 'Close' : 'Propose a calling'}
+          <button type="button" className="btn soft" onClick={onPropose}>
+            Propose a calling
             <span className="visually-hidden"> for {person.name}</span>
           </button>
         )}
       </div>
       {proposals.length ? (
-        <ul className={s.marks} aria-label={`${person.name} is proposed for`}>
-          {proposals.map((p) => (
-            <li key={p.proposalId}>
-              <SeatMark seat={p.seat}>{p.title}</SeatMark>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {picking && !readOnly ? (
-        <div className="stack" style={{ gap: 8 }}>
-          <span className="field-label" style={{ fontSize: 13, fontWeight: 600 }}>
-            Which calling for {firstName(person.name)}?
-          </span>
-          <CallingPicker callings={board.callings} openIds={openCallingIds} blocked={blocked} onPick={onPick} autoFocus contained />
+        <div className={s.proposedFor}>
+          <span className="sub">Proposed for</span>
+          <ul className={s.marks} aria-label={`${person.name} is proposed for`}>
+            {proposals.map((p) => (
+              <li key={p.proposalId}>
+                <SeatMark seat={p.seat}>{p.title}</SeatMark>
+              </li>
+            ))}
+          </ul>
         </div>
       ) : null}
     </li>

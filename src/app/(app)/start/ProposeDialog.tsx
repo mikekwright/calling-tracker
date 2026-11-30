@@ -98,7 +98,7 @@ export function ProposeDialog({ personId: givenPerson, callingId: givenCalling, 
       footer={
         <>
           <p className={`sub ${s.footNote}`}>
-            This adds {first} as a candidate. Nothing moves until someone is selected.
+            “Add as candidate” lists {first} under the calling and nothing moves yet. “Select now” also puts the call on the board in {startStage}.
           </p>
           <button type="button" className="btn" onClick={() => submit(false)} disabled={busy || !!refusal}>
             Add as candidate

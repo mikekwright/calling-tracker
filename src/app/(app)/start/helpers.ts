@@ -26,18 +26,9 @@ export function seatText(c: { seat: Seat; holders: Holder[] }): string {
   return 'Open';
 }
 
-export function ageText(from: Date | string, today: string): string {
-  const days = Math.max(0, Math.floor((new Date(`${today}T23:59:59Z`).getTime() - new Date(from).getTime()) / 86_400_000));
-  if (days < 1) return 'today';
-  if (days < 7) return `${days} day${days === 1 ? '' : 's'}`;
-  const weeks = Math.floor(days / 7);
-  return `${weeks} week${weeks === 1 ? '' : 's'}`;
-}
-
 /** The mark on a row in Open callings. A calling waiting on its holder's release reads "Opens with …". */
-export function openingSeat(o: BoardOpening, today: string): { seat: Seat; text: string } {
+export function openingSeat(o: BoardOpening): { seat: Seat; text: string } {
   if (o.opensWith) return { seat: 'open', text: `Opens with ${o.opensWith}` };
-  if (o.seat === 'open') return { seat: 'open', text: `Open · ${ageText(o.createdAt, today)}` };
   return { seat: o.seat, text: seatText(o) };
 }
 

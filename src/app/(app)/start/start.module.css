@@ -18,8 +18,8 @@
 .openingHead:hover { background: color-mix(in srgb, var(--soft) 55%, transparent); }
 .openingTitle { grid-area: title; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .openingMark { grid-area: mark; display: flex; }
-.chevron { grid-area: chevron; display: inline-flex; padding-top: 4px; color: var(--sub); transition: transform 0.12s; }
-.chevron[data-open='true'] { transform: rotate(90deg); padding: 0 0 0 4px; }
+.chevron { grid-area: chevron; display: inline-flex; padding-top: 4px; color: var(--sub); }
+.chevron[data-open='true'] svg { transform: rotate(90deg); }
 .openingNote { grid-area: note; font-size: 13px; font-style: italic; color: var(--sub); }
 .openingSummary { grid-area: summary; font-size: 14px; }
 .openingBody { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 10px; }
@@ -31,9 +31,9 @@
 
 /* ---------- people without a calling ---------- */
 .person { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-.personOn { border: 2px solid var(--ink); padding: 13px; }
 .personHead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .personText { flex: 1 1 104px; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.proposedFor { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
 .marks { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* ---------- pickers ---------- */
@@ -41,16 +41,15 @@
 .search > svg { position: absolute; left: 14px; color: var(--sub); pointer-events: none; }
 .search > input { padding-left: 38px; }
 .pickList { display: flex; flex-direction: column; gap: 6px; }
-.contained { max-height: min(60vh, 400px); overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 2px 4px 2px 0; }
 .groupHead { padding: 10px 0 2px; margin: 0; font-family: var(--font); }
 .rows { list-style: none; margin: 0; padding: 0; }
 .callingRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; border-bottom: 1px solid var(--line); }
 .personRow { display: flex; border-bottom: 1px solid var(--line); }
 .rows > li:last-child { border-bottom: 0; }
 .pick { flex: 1; min-width: 0; min-height: 52px; padding: 6px 8px; margin: 0 -2px; border: 0; border-radius: 10px; background: transparent; text-align: left; cursor: pointer; display: flex; flex-direction: column; justify-content: center; gap: 1px; }
-.pick:hover:not(:disabled) { background: var(--soft); }
-.pick:disabled { cursor: not-allowed; }
-.pick:disabled .pickTitle { color: var(--sub); }
+.pick:hover:not([aria-disabled]) { background: var(--soft); }
+.pick[aria-disabled] { cursor: not-allowed; }
+.pick[aria-disabled] .pickTitle { color: var(--sub); }
 .pickTitle { font-size: 15px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .seatBtn, .seatStatic { min-height: var(--tap); padding: 0 2px; display: inline-flex; align-items: center; justify-content: flex-end; }
 .seatBtn { border: 0; background: transparent; border-radius: 10px; cursor: pointer; text-align: left; }

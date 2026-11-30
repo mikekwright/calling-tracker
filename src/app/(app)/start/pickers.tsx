@@ -100,12 +100,10 @@ interface CallingPickerProps {
   /** A reason this calling cannot be chosen, shown on its row. */
   blocked?: (calling: BoardCalling) => string | null;
   autoFocus?: boolean;
-  /** Keeps the list to a fixed height with its own scrolling, for use inside a card. */
-  contained?: boolean;
 }
 
 /** Callings grouped by organization, each with its seat mark; the mark opens who is serving. */
-export function CallingPicker({ callings, onPick, openIds, blocked, autoFocus, contained }: CallingPickerProps) {
+export function CallingPicker({ callings, onPick, openIds, blocked, autoFocus }: CallingPickerProps) {
   const [q, setQ] = useState('');
   const groups = useMemo(() => {
     const first = new Set(openIds ?? []);
@@ -125,7 +123,7 @@ export function CallingPicker({ callings, onPick, openIds, blocked, autoFocus, c
   return (
     <div className="stack" style={{ gap: 10 }}>
       <SearchBox label="Search callings" value={q} onChange={setQ} autoFocus={autoFocus} />
-      <div className={`${s.pickList} ${contained ? s.contained : ''}`}>
+      <div className={s.pickList}>
         {groups.length === 0 ? <p className="empty">No calling matches “{q}”.</p> : null}
         {groups.map((g) => (
           <section key={g.name} aria-label={g.name}>
@@ -135,7 +133,7 @@ export function CallingPicker({ callings, onPick, openIds, blocked, autoFocus, c
                 const why = blocked?.(c) ?? null;
                 return (
                   <li key={c.id} className={s.callingRow}>
-                    <button type="button" className={s.pick} onClick={() => onPick(c)} disabled={!!why}>
+                    <button type="button" className={s.pick} onClick={() => (why ? undefined : onPick(c))} aria-disabled={why ? true : undefined}>
                       <span className={s.pickTitle}>{c.title}</span>
                       <span className="sub">{why ? `${c.organization} · ${why}` : c.organization}</span>
                     </button>
@@ -176,7 +174,7 @@ export function PersonPicker({ people, onPick, blocked, autoFocus, empty }: Pers
             const declined = why?.startsWith('Declined');
             return (
               <li key={p.id} className={s.personRow}>
-                <button type="button" className={s.pick} onClick={() => onPick(p)} disabled={!!why}>
+                <button type="button" className={s.pick} onClick={() => (why ? undefined : onPick(p))} aria-disabled={why ? true : undefined}>
                   <span className={`${s.pickTitle} ${declined ? s.struck : ''}`}>{p.name}</span>
                   <span className="sub">{why ?? (p.callings.length ? p.callings.map((c) => c.title).join(', ') : 'No calling')}</span>
                 </button>

@@ -52,9 +52,9 @@ export async function addCalling(ctx: Ctx, input: { id?: string; organizationId:
 /**
  * Adds a calling from the screens: an existing organization or a new one by name, a title, and
  * whether several people serve in it. Nobody serves in a new calling, so it goes straight into
- * Open callings.
+ * Open callings (Proposals), unless `open: false` asks only to add it to the list.
  */
-export async function createCalling(ctx: Ctx, input: { organizationId?: string; organizationName?: string; title: string; multiple?: boolean }) {
+export async function createCalling(ctx: Ctx, input: { organizationId?: string; organizationName?: string; title: string; multiple?: boolean; open?: boolean }) {
   return ctx.db.tx(async (db) => {
     const t = { ...ctx, db };
     const title = clean(input.title, 'The calling title');
@@ -77,6 +77,8 @@ export async function createCalling(ctx: Ctx, input: { organizationId?: string; 
       );
     }
     const calling = await addCalling(t, { organizationId: org.id, title, multiple: input.multiple });
+    // Defining a calling for the list only, without anyone needed yet.
+    if (input.open === false) return { id: calling.id, title, organizationId: org.id, openingId: null };
     const openingId = newId();
     await db.query("insert into openings (id, calling_id, status, created_at, updated_at) values ($1, $2, 'open', $3, $3)", [openingId, calling.id, ctx.now]);
     await log(t, 'opening.open', `Added ${title} to Open callings`, { callingId: calling.id, openingId });
@@ -185,6 +187,29 @@ export async function updatePerson(ctx: Ctx, id: string, input: { name?: string;
     input.active ?? p.active,
   ]);
   await log(ctx, 'person.update', `Updated ${input.name ?? p.name}`, { personId: id });
+}
+
+/**
+ * Hides a person from Members in need (people without a calling) until someone shows them
+ * again. Says why; the note is kept on the person and in the history.
+ */
+export async function hidePerson(ctx: Ctx, id: string, input: { note: string }) {
+  const note = String(input.note ?? '').trim();
+  const p = await one<{ id: string; name: string; hidden_from_need: boolean }>(ctx, 'select * from people where id = $1', [id], 'That person');
+  if (!note) throw new RuleError('REQUIRED', `Say why ${p.name} is hidden from Members in need. The note is kept on their record.`);
+  if (p.hidden_from_need) throw new RuleError('ALREADY_HIDDEN', `${p.name} is already hidden from Members in need.`, 409);
+  await ctx.db.query('update people set hidden_from_need = true, hidden_note = $2 where id = $1', [id, note]);
+  await log(ctx, 'person.hide', `Hid ${p.name} from Members in need: ${note}`, { personId: id });
+}
+
+/** Shows a hidden person in Members in need again. Says why; the note is kept in the history. */
+export async function unhidePerson(ctx: Ctx, id: string, input: { note: string }) {
+  const note = String(input.note ?? '').trim();
+  const p = await one<{ id: string; name: string; hidden_from_need: boolean }>(ctx, 'select * from people where id = $1', [id], 'That person');
+  if (!note) throw new RuleError('REQUIRED', `Say why ${p.name} is shown in Members in need again. The note is kept on their record.`);
+  if (!p.hidden_from_need) throw new RuleError('NOT_HIDDEN', `${p.name} is not hidden from Members in need.`, 409);
+  await ctx.db.query("update people set hidden_from_need = false, hidden_note = '' where id = $1", [id]);
+  await log(ctx, 'person.unhide', `Showed ${p.name} in Members in need again: ${note}`, { personId: id });
 }
 
 /** Saves a note without writing history. Only for a rule that writes its own event for the same act (a declined call). */

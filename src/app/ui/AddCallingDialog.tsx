@@ -1,7 +1,8 @@
 'use client';
-// "Add a calling": organization (pick one or type a new one), title, and whether several people
-// serve in it. Saving adds the calling and puts it in Open callings, since nobody serves in it yet.
-// Shared by the Start screen, Directory → Callings and the board, so it only needs the board data.
+// "Add a calling": organization (pick one or type a new one), title, and whether it is distinct
+// (only one person at a time, the default) or shared. Saving adds the calling to the ward's list
+// and, unless told not to, puts it in Proposals (Open callings), since nobody serves in it yet.
+// Directory → Callings is the one place callings are made; it only needs the board data.
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { api, useBoard } from './api';
 import { Dialog } from './components';
@@ -16,15 +17,19 @@ export interface AddCallingDialogProps {
   onDone?: (calling: { id: string; title: string; openingId: string }) => void;
   /** Extra content under the form, such as a way to pick an existing calling instead. */
   children?: ReactNode;
+  /** Offers adding the calling to the list only, without putting it in Proposals. */
+  offerListOnly?: boolean;
 }
 
-export function AddCallingDialog({ onClose, organizationId, onDone, children }: AddCallingDialogProps) {
+export function AddCallingDialog({ onClose, organizationId, onDone, children, offerListOnly }: AddCallingDialogProps) {
   const { board, act } = useBoard();
   const organizations = board?.organizations ?? [];
   const [orgId, setOrgId] = useState(organizationId ?? organizations[0]?.id ?? NEW);
   const [orgName, setOrgName] = useState('');
   const [title, setTitle] = useState('');
-  const [multiple, setMultiple] = useState(false);
+  // A new calling is distinct (only one person at a time) unless unticked.
+  const [distinct, setDistinct] = useState(true);
+  const [toProposals, setToProposals] = useState(true);
   const [busy, setBusy] = useState(false);
   const id = useId();
   const titleRef = useRef<HTMLInputElement>(null);
@@ -46,14 +51,17 @@ export function AddCallingDialog({ onClose, organizationId, onDone, children }: 
     if (!ready || busy) return;
     const name = title.trim();
     setBusy(true);
-    const out: { made?: { id: string; title: string; openingId: string } } = {};
-    const body = orgId === NEW && !sameName ? { organizationName: typedOrg, title: name, multiple } : { organizationId: sameName?.id ?? orgId, title: name, multiple };
+    const out: { made?: { id: string; title: string; openingId: string | null } } = {};
+    const multiple = !distinct;
+    const open = !offerListOnly || toProposals;
+    const body = orgId === NEW && !sameName ? { organizationName: typedOrg, title: name, multiple, open } : { organizationId: sameName?.id ?? orgId, title: name, multiple, open };
     const ok = await act(async () => {
       out.made = await api('POST', 'callings/new', body);
-    }, `${name} was added. It is in Open callings.`);
+    }, open ? `${name} was added. It is in Proposals.` : `${name} was added to the list of callings.`);
     setBusy(false);
     if (ok && out.made) {
-      onDone?.(out.made);
+      const { openingId } = out.made;
+      if (openingId) onDone?.({ ...out.made, openingId });
       onClose();
     }
   };
@@ -112,13 +120,23 @@ export function AddCallingDialog({ onClose, organizationId, onDone, children }: 
           <input id={`${id}-title`} ref={titleRef} className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} autoComplete="off" placeholder="For example: Sunday School Teacher" />
         </div>
         <label className="check">
-          <input type="checkbox" checked={multiple} onChange={(e) => setMultiple(e.target.checked)} />
+          <input type="checkbox" checked={distinct} onChange={(e) => setDistinct(e.target.checked)} />
           <span>
-            More than one person can serve in this
-            <span className="sub"> · teachers, ward missionaries, committee members</span>
+            Distinct (only one person at a time)
+            <span className="sub"> · untick for callings several people share, such as teachers or ward missionaries</span>
           </span>
         </label>
-        <p className="sub">Nobody serves in it yet, so it goes into Open callings.</p>
+        {offerListOnly ? (
+          <label className="check">
+            <input type="checkbox" checked={toProposals} onChange={(e) => setToProposals(e.target.checked)} />
+            <span>
+              Someone is needed now: put it in Proposals
+              <span className="sub"> · untick to add it to the list only</span>
+            </span>
+          </label>
+        ) : (
+          <p className="sub">Nobody serves in it yet, so it goes into Proposals.</p>
+        )}
         {children}
       </form>
     </Dialog>

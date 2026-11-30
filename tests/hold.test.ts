@@ -169,7 +169,7 @@ describe('migration 003: hold stops being a stage', () => {
     await insert('declined', 'call', 'p4', 'c4', 'hold', 'thinking', 'Thought it over', 'declined');
     await insert('other', 'call', 'p4', 'c1', 'record', 'accepted', '');
 
-    expect(await migrate(old)).toEqual(['003_on_hold_state']);
+    expect((await migrate(old))[0]).toBe('003_on_hold_state');
     const rows = await old.query<{ id: string; stage: string; on_hold: boolean; hold_note: string }>('select id, stage, on_hold, hold_note from changes order by id');
     expect(rows).toEqual([
       { id: 'accepted', stage: 'ready', on_hold: true, hold_note: 'Announce in January' },

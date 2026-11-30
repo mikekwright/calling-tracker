@@ -5,6 +5,9 @@ const config: NextConfig = {
   serverExternalPackages: ['pg', '@electric-sql/pglite'],
   // A self-contained server folder, used by the Nix package.
   output: 'standalone',
+  // The development server refuses its own scripts and hot-reload socket to any host but
+  // localhost unless it is listed, which left every screen on "Loading…" at http://127.0.0.1.
+  allowedDevOrigins: ['127.0.0.1'],
 };
 
 export default config;

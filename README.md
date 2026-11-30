@@ -14,7 +14,7 @@ nix run
 
 Then open http://127.0.0.1:3000. See [With Nix](#with-nix) for the options.
 
-With Node 22 (in-process database stored in `.data/`):
+With Node 22 (in-process database, no setup):
 
 ```bash
 npm install
@@ -24,7 +24,11 @@ npm install
 SEED=1 AUTH_MODE=dev npm run dev
 ```
 
-Then open http://localhost:3000.
+Then open http://localhost:3000 (http://127.0.0.1:3000 works too).
+
+The database is kept outside the project, in `~/.local/state/calling-tracker/<checkout>/pglite` (or under `$XDG_STATE_HOME`), one per checkout; the server prints the folder when it opens it. Set `PGLITE_DIR` to keep it somewhere else, and delete the folder to start again.
+
+If every page keeps reloading itself under `npm run dev`, stop the server, delete the `.next` folder and start it again. This has been seen when `.next` held output from earlier runs on another branch; the exact cause is not known.
 
 ## With Nix
 
@@ -63,8 +67,13 @@ See [`.env.example`](.env.example). The only thing that differs between a laptop
 | Setting | Local | Hosted |
 |---|---|---|
 | `DATABASE_URL` | unset (in-process) or a local Postgres | the Postgres connection string |
+| `PGLITE_DIR` | unset (a folder under `~/.local/state/calling-tracker/`), or where to keep the in-process database | not used |
+| `DATABASE_CA_CERT` | unset | the CA certificate of the database server, when it is on another machine |
+| `DATABASE_ALLOW_UNENCRYPTED` | unset | unset; `1` only for a database on a private network you trust |
 | `AUTH_MODE` | `dev` | `passkey` (the default) |
 | `SEED` | `1` for sample data | unset |
+
+Changes are only accepted from the site's own pages: from `ORIGIN` when it is set, otherwise from the address the browser opened on this machine (`localhost` or `127.0.0.1`).
 
 ## More
 

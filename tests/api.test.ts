@@ -52,6 +52,18 @@ describe('JSON API in dev mode', () => {
     expect((await call('POST', 'people', { name: 'Zed' }, { origin: 'https://elsewhere.example' })).status).toBe(403);
   });
 
+  it('adds, removes and brings back a calling', async () => {
+    const added = await call('POST', 'callings/new', { organizationName: 'Sunday School', title: 'Course Teacher', multiple: true });
+    expect(added.status).toBe(200);
+    expect((await call('GET', 'board')).data.openings.some((o: any) => o.callingId === added.data.id)).toBe(true);
+    expect((await call('POST', `callings/${added.data.id}/remove`)).status).toBe(200);
+    expect((await call('GET', 'board')).data.callings.some((c: any) => c.id === added.data.id)).toBe(false);
+    expect((await call('POST', `callings/${added.data.id}/restore`)).status).toBe(200);
+    const refused = await call('POST', 'callings/president/remove');
+    expect(refused.status).toBe(422);
+    expect(refused.data.error.code).toBe('IN_USE');
+  });
+
   it('imports with a preview first', async () => {
     const file = { format: 'calling-tracker/v1', people: [{ key: 'fay', name: 'Fay Fenn' }] };
     const preview = await call('POST', 'import?dryRun=1', file);

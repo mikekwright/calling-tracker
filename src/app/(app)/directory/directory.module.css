@@ -29,6 +29,7 @@
 .plain > .item:first-child { border-top: none; }
 .itemRow { display: flex; flex-direction: row; align-items: center; gap: 10px; min-height: 60px; }
 .item > .itemRow { min-height: var(--tap); }
+.rowActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; flex-shrink: 0; }
 .panelHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--tap); }
 .count { background: var(--soft); }
 .section { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 16px; }

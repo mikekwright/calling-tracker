@@ -62,6 +62,11 @@ export function ProposeDialog({ personId: givenPerson, callingId: givenCalling, 
   const first = firstName(person.name);
   const holder = calling.seat === 'filled' ? calling.holders[0] : undefined;
   const current = person.callings.filter((c) => c.callingId !== calling.id);
+  // A shared calling: others already serving may be released too. A suggestion only, unticked;
+  // each release is its own card on the board, not tied to this call.
+  const others = calling.seat === 'shared' ? calling.holders.filter((h) => h.personId !== person.id) : [];
+  const side = current.length > 0 || others.length > 0;
+  const toggle = (assignmentId: string, on: boolean) => setReleases((all) => (on ? [...all, assignmentId] : all.filter((id) => id !== assignmentId)));
   const refusal = personBlock(board, calling.id, person) ?? callingBusy(board, calling);
   const startStage = board.stages[0]?.name ?? 'the first stage';
 
@@ -94,7 +99,7 @@ export function ProposeDialog({ personId: givenPerson, callingId: givenCalling, 
       key="form"
       title={title}
       onClose={onClose}
-      width={current.length ? 820 : 560}
+      width={side ? 820 : 560}
       footer={
         <>
           <p className={`sub ${s.footNote}`}>
@@ -109,7 +114,7 @@ export function ProposeDialog({ personId: givenPerson, callingId: givenCalling, 
         </>
       }
     >
-      <div className={current.length ? s.proposeGrid : 'stack'} style={{ gap: 16 }}>
+      <div className={side ? s.proposeGrid : 'stack'} style={{ gap: 16 }}>
         <div className="stack" style={{ gap: 16 }}>
           <div className="field">
             <span className="field-label" id={`${fieldId}-person`}>
@@ -138,7 +143,14 @@ export function ProposeDialog({ personId: givenPerson, callingId: givenCalling, 
                 {calling.title}
                 <span className="sub"> · {calling.organization}</span>
               </span>
-              <button type="button" className="btn bare" onClick={() => setCallingId(null)}>
+              <button
+                type="button"
+                className="btn bare"
+                onClick={() => {
+                  setCallingId(null);
+                  setReleases((all) => all.filter((id) => person.callings.some((c) => c.assignmentId === id)));
+                }}
+              >
                 Change<span className="visually-hidden"> calling</span>
               </button>
               <span className={s.fieldSeat}>
@@ -170,31 +182,59 @@ export function ProposeDialog({ personId: givenPerson, callingId: givenCalling, 
               </p>
             </div>
           ) : calling.seat === 'shared' ? (
-            <p className="sub">Several people serve as {calling.title}. The others keep serving alongside.</p>
+            <p className="sub">Several people serve as {calling.title}. The others keep serving alongside{others.length ? ' unless you tick one to release' : ''}.</p>
           ) : null}
         </div>
-        {current.length ? (
-          <fieldset className={s.releaseSet}>
-            <legend className={s.releaseLegend}>
-              <Icon name="release" /> Also release {first} from (optional)
-            </legend>
-            <div className={s.releaseList}>
-              {current.map((c) => {
-                const checked = releases.includes(c.assignmentId);
-                return (
-                  <label key={c.assignmentId} className={`check ${s.releaseItem}`}>
-                    <input type="checkbox" checked={checked} disabled={c.releasing} onChange={(e) => setReleases((all) => (e.target.checked ? [...all, c.assignmentId] : all.filter((id) => id !== c.assignmentId)))} />
-                    <span className="stack" style={{ gap: 0 }}>
-                      <span className={s.pickTitle}>{c.title}</span>
-                      <span className="sub">
-                        {sinceText(c.since)} · {c.releasing ? 'a release is already on the board' : checked ? 'would be released' : 'keeps this one'}
-                      </span>
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
+        {side ? (
+          <div className="stack" style={{ gap: 16 }}>
+            {current.length ? (
+              <fieldset className={s.releaseSet}>
+                <legend className={s.releaseLegend}>
+                  <Icon name="release" /> Also release {first} from (optional)
+                </legend>
+                <div className={s.releaseList}>
+                  {current.map((c) => {
+                    const checked = releases.includes(c.assignmentId);
+                    return (
+                      <label key={c.assignmentId} className={`check ${s.releaseItem}`}>
+                        <input type="checkbox" checked={checked} disabled={c.releasing} onChange={(e) => toggle(c.assignmentId, e.target.checked)} />
+                        <span className="stack" style={{ gap: 0 }}>
+                          <span className={s.pickTitle}>{c.title}</span>
+                          <span className="sub">
+                            {sinceText(c.since)} · {c.releasing ? 'a release is already on the board' : checked ? 'would be released' : 'keeps this one'}
+                          </span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            ) : null}
+            {others.length ? (
+              <fieldset className={s.releaseSet}>
+                <legend className={s.releaseLegend}>
+                  <Icon name="release" /> Also release from {calling.title} (optional)
+                </legend>
+                <p className="sub">Each one ticked starts its own release on the board, moved on its own.</p>
+                <div className={s.releaseList}>
+                  {others.map((h) => {
+                    const checked = releases.includes(h.assignmentId);
+                    return (
+                      <label key={h.assignmentId} className={`check ${s.releaseItem}`}>
+                        <input type="checkbox" checked={checked} disabled={h.releasing} onChange={(e) => toggle(h.assignmentId, e.target.checked)} />
+                        <span className="stack" style={{ gap: 0 }}>
+                          <span className={s.pickTitle}>Also release {h.name}</span>
+                          <span className="sub">
+                            {sinceText(h.since)} · {h.releasing ? 'a release is already on the board' : checked ? `released when ${first} is selected` : 'keeps serving'}
+                          </span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            ) : null}
+          </div>
         ) : null}
       </div>
     </Dialog>

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db/adapter';
-import { addPersonNote, updateLeader } from '@/domain/directory';
+import { addPersonNote, removeCalling, updateLeader } from '@/domain/directory';
 import { leaveVacant, moveChanges, openCalling, propose, recordResponse, releaseOnly, selectProposal } from '@/domain/workflow';
 import type { Ctx } from '@/domain/types';
 import { handle } from '@/server/api';
@@ -152,6 +152,12 @@ const WALK: Record<string, (w: { ctx: Ctx; a: Ward['a'] }) => Promise<Step>> = {
   'POST changes/:id/cancel': async () => ({ path: `changes/${(await select('dot', 'organist'))[0]}/cancel` }),
   'POST organizations': async () => ({ path: 'organizations', body: { name: 'Sunday School' } }),
   'POST callings': async () => ({ path: 'callings', body: { organizationId: 'music', title: 'Choir Director' } }),
+  'POST callings/new': async () => ({ path: 'callings/new', body: { organizationName: 'Sunday School', title: 'Course Teacher', multiple: true } }),
+  'POST callings/:id/remove': async () => ({ path: 'callings/organist/remove' }),
+  'POST callings/:id/restore': async (w) => {
+    await removeCalling(w.ctx, 'organist');
+    return { path: 'callings/organist/restore' };
+  },
   'PATCH callings/:id': async () => ({ path: 'callings/organist', body: { title: 'Ward Pianist' } }),
   'POST people': async () => ({ path: 'people', body: { name: 'Gus Grove' } }),
   'PATCH people/:id': async () => ({ path: 'people/eve', body: { name: 'Eve Elmwood' } }),

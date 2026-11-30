@@ -109,10 +109,22 @@ export async function propose(ctx: Ctx, input: { personId: string; callingId: st
     const inFlight = await db.query("select id from changes where person_id = $1 and calling_id = $2 and kind = 'call' and status = 'active'", [person.id, calling.id]);
     if (inFlight[0]) throw new RuleError('IN_PROGRESS', `${person.name} is already being called as ${calling.title}.`, 409);
 
+    // Releases chosen now start when this person is selected: their own current callings, and,
+    // for a shared calling, anyone else serving in it (a suggestion only; that release is its own card).
     const releaseIds = [...new Set(input.releaseAssignmentIds ?? [])];
     if (releaseIds.length) {
-      const own = await db.query<{ id: string }>(`select id from assignments where person_id = $1 and ended_on is null and id in (${placeholders(releaseIds.length, 1)})`, [person.id, ...releaseIds]);
-      if (own.length !== releaseIds.length) throw new RuleError('BAD_RELEASE', `One of the callings to release is not a current calling of ${person.name}.`);
+      const ok = await db.query<{ id: string }>(
+        `select id from assignments where ended_on is null and (person_id = $1 or (calling_id = $2 and $3)) and id in (${placeholders(releaseIds.length, 3)})`,
+        [person.id, calling.id, !!calling.multiple, ...releaseIds],
+      );
+      if (ok.length !== releaseIds.length) {
+        throw new RuleError(
+          'BAD_RELEASE',
+          calling.multiple
+            ? `One of the callings to release is not a current calling of ${person.name}, and that person does not serve as ${calling.title}.`
+            : `One of the callings to release is not a current calling of ${person.name}.`,
+        );
+      }
     }
 
     let opening = (await db.query<{ id: string }>("select id from openings where calling_id = $1 and status = 'open' order by created_at limit 1", [calling.id]))[0];
@@ -185,9 +197,11 @@ export async function selectProposal(ctx: Ctx, proposalId: string) {
     );
     const created = [callId];
     for (const assignmentId of JSON.parse(p.release_assignment_ids || '[]') as string[]) {
-      const still = await db.query('select id from assignments where id = $1 and ended_on is null', [assignmentId]);
-      if (!still[0]) continue;
-      const id = await createRelease(t, assignmentId, groupId, true);
+      const still = (await db.query<{ person_id: string }>('select person_id from assignments where id = $1 and ended_on is null', [assignmentId]))[0];
+      if (!still) continue;
+      // The candidate's own releases go with the call. Another holder of a shared calling is
+      // released on their own: a separate card, not tied to this call.
+      const id = await createRelease(t, assignmentId, still.person_id === p.person_id ? groupId : newId(), true);
       if (id) created.push(id);
     }
     if (!p.multiple) {

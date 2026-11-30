@@ -155,6 +155,7 @@ export async function getBoard(ctx: Ctx) {
     openings: openingList,
     peopleWithoutCalling,
     changes: changeList,
+    organizations: d.orgs.map((o) => ({ id: o.id as string, name: o.name as string })),
     callings: d.callings.filter((c) => c.active).map((c) => ({ id: c.id as string, title: c.title as string, organization: c.organization as string, multiple: !!c.multiple, seat: seatOf(c.id), holders: holdersOf.get(c.id) ?? [] })),
     people: d.people.filter((p) => p.active).map((p) => ({ id: p.id as string, name: p.name as string, callings: callingsOf.get(p.id) ?? [] })),
   };
@@ -167,7 +168,7 @@ export type BoardOpening = Board['openings'][number];
 /** Everything for the directory screens, including inactive entries and openings left vacant. */
 export async function getDirectory(ctx: Ctx) {
   const d = await directory(ctx);
-  const vacant = await ctx.db.query("select o.id, o.calling_id, c.title from openings o join callings c on c.id = o.calling_id where o.status = 'vacant' order by c.title");
+  const vacant = await ctx.db.query("select o.id, o.calling_id, c.title from openings o join callings c on c.id = o.calling_id where o.status = 'vacant' and c.active order by c.title");
   return {
     organizations: d.orgs.map((o) => ({ id: o.id as string, name: o.name as string, sort: o.sort as number })),
     callings: d.callings.map((c) => ({ id: c.id as string, organizationId: c.organization_id as string, organization: c.organization as string, title: c.title as string, multiple: !!c.multiple, active: !!c.active })),

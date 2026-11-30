@@ -4,7 +4,9 @@
 // candidate is selected.
 import { useState } from 'react';
 import { api, useBoard, type Board, type BoardCalling, type BoardOpening } from '../../ui/api';
+import { AddCallingDialog } from '../../ui/AddCallingDialog';
 import { Avatar, Chip, Dialog, Icon, SeatMark } from '../../ui/components';
+import { RemoveCallingDialog } from '../../ui/RemoveCallingDialog';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ProposeDialog } from './ProposeDialog';
 import { ReleaseDialog } from './ReleaseDialog';
@@ -17,11 +19,14 @@ type Open =
   | { kind: 'select'; openingId: string; proposalId: string }
   | { kind: 'vacant'; openingId: string }
   | { kind: 'addOpening' }
+  | { kind: 'addCalling' }
+  | { kind: 'remove'; openingId: string }
   | { kind: 'release' }
   | null;
 
 export default function StartPage() {
-  const { board, readOnly, loading, act } = useBoard();
+  const { board, user, readOnly, loading, act } = useBoard();
+  const isAdmin = user?.role === 'admin';
   const [view, setView] = useState<'openings' | 'people'>('openings');
   const [expanded, setExpanded] = useState<string[]>([]);
   const [q, setQ] = useState('');
@@ -34,6 +39,7 @@ export default function StartPage() {
   const selecting = open?.kind === 'select' ? board.openings.find((o) => o.id === open.openingId) : undefined;
   const selected = open?.kind === 'select' ? selecting?.proposals.find((p) => p.id === open.proposalId) : undefined;
   const vacating = open?.kind === 'vacant' ? board.openings.find((o) => o.id === open.openingId) : undefined;
+  const removing = open?.kind === 'remove' ? board.openings.find((o) => o.id === open.openingId) : undefined;
 
   return (
     <>
@@ -70,7 +76,8 @@ export default function StartPage() {
               Open callings <span className="count">{board.openings.length}</span>
             </h2>
             {readOnly ? null : (
-              <button type="button" className="btn" onClick={() => setOpen({ kind: 'addOpening' })}>
+              // Admins can make a new calling; editors put an existing one in Open callings.
+              <button type="button" className="btn" onClick={() => setOpen({ kind: isAdmin ? 'addCalling' : 'addOpening' })}>
                 <Icon name="plus" /> Add a calling
               </button>
             )}
@@ -84,11 +91,13 @@ export default function StartPage() {
                 opening={o}
                 expanded={expanded.includes(o.id)}
                 readOnly={readOnly}
+                canRemove={isAdmin}
                 onToggle={() => setExpanded((all) => (all.includes(o.id) ? all.filter((id) => id !== o.id) : [...all, o.id]))}
                 onPropose={() => setOpen({ kind: 'propose', callingId: o.callingId })}
                 onSelect={(p) => setOpen({ kind: 'select', openingId: o.id, proposalId: p.id })}
                 onRemove={(p) => act(() => api('DELETE', `proposals/${p.id}`), `${p.name} is no longer a candidate for ${o.title}.`)}
                 onVacant={() => setOpen({ kind: 'vacant', openingId: o.id })}
+                onRemoveCalling={() => setOpen({ kind: 'remove', openingId: o.id })}
               />
             ))}
           </ul>
@@ -113,6 +122,17 @@ export default function StartPage() {
       {open?.kind === 'propose' ? <ProposeDialog personId={open.personId} callingId={open.callingId} onClose={close} /> : null}
       {open?.kind === 'release' ? <ReleaseDialog onClose={close} /> : null}
       {open?.kind === 'addOpening' ? <AddOpeningDialog board={board} onClose={close} /> : null}
+      {open?.kind === 'addCalling' ? (
+        <AddCallingDialog onClose={close}>
+          <div className="stack" style={{ gap: 6 }}>
+            <span className="sub">Already in the directory?</span>
+            <button type="button" className="btn" onClick={() => setOpen({ kind: 'addOpening' })}>
+              Put an existing calling in Open callings
+            </button>
+          </div>
+        </AddCallingDialog>
+      ) : null}
+      {removing ? <RemoveCallingDialog calling={{ id: removing.callingId, title: removing.title, organization: removing.organization }} onClose={close} /> : null}
       {selecting && selected ? <SelectDialog board={board} opening={selecting} proposal={selected} onClose={close} /> : null}
       {vacating ? (
         <ConfirmDialog
@@ -137,11 +157,13 @@ interface OpeningRowProps {
   opening: BoardOpening;
   expanded: boolean;
   readOnly: boolean;
+  canRemove: boolean;
   onToggle: () => void;
   onPropose: () => void;
   onSelect: (p: OpeningProposal) => void;
   onRemove: (p: OpeningProposal) => void;
   onVacant: () => void;
+  onRemoveCalling: () => void;
 }
 
 /** What a candidate holds now, and what would happen to each if they are selected. */
@@ -151,7 +173,10 @@ function candidateLine(board: Board, p: OpeningProposal): string {
   return callings.map((c) => `${c.title} now · ${c.releasing ? 'release on the board' : p.releaseAssignmentIds.includes(c.assignmentId) ? 'would be released' : 'would keep it'}`).join('; ');
 }
 
-function OpeningRow({ board, opening: o, expanded, readOnly, onToggle, onPropose, onSelect, onRemove, onVacant }: OpeningRowProps) {
+/** For a shared calling: others serving in it whose release was ticked when this candidate was proposed. */
+const alsoReleasing = (o: BoardOpening, p: OpeningProposal) => (o.multiple ? o.holders.filter((h) => h.personId !== p.personId && p.releaseAssignmentIds.includes(h.assignmentId)) : []);
+
+function OpeningRow({ board, opening: o, expanded, readOnly, canRemove, onToggle, onPropose, onSelect, onRemove, onVacant, onRemoveCalling }: OpeningRowProps) {
   const mark = openingSeat(o);
   const proposed = o.proposals.filter((p) => p.status === 'proposed');
   const declined = o.proposals.filter((p) => p.status === 'declined');
@@ -194,6 +219,7 @@ function OpeningRow({ board, opening: o, expanded, readOnly, onToggle, onPropose
                 <span className={s.candidateText}>
                   <span className={s.name}>{p.name}</span>
                   <span className="sub">{candidateLine(board, p)}</span>
+                  {alsoReleasing(o, p).length ? <span className="sub">Also releasing {alsoReleasing(o, p).map((h) => h.name).join(', ')}, on their own card</span> : null}
                 </span>
                 {readOnly ? null : (
                   <span className="row">
@@ -224,6 +250,11 @@ function OpeningRow({ board, opening: o, expanded, readOnly, onToggle, onPropose
               <button type="button" className="btn" onClick={onVacant}>
                 Leave vacant…
               </button>
+              {canRemove ? (
+                <button type="button" className="btn danger" onClick={onRemoveCalling}>
+                  Remove calling…<span className="visually-hidden"> {o.title}</span>
+                </button>
+              ) : null}
             </div>
           )}
         </div>
@@ -271,7 +302,8 @@ function SelectDialog({ board, opening: o, proposal: p, onClose }: { board: Boar
   const stage = board.stages[0]?.name ?? 'the first stage';
   const own = (board.people.find((x) => x.id === p.personId)?.callings ?? []).filter((c) => p.releaseAssignmentIds.includes(c.assignmentId));
   const holders = o.multiple ? [] : o.holders.filter((h) => h.personId !== p.personId);
-  const already = [...own.filter((c) => c.releasing).map((c) => `${p.name}'s release as ${c.title}`), ...holders.filter((h) => h.releasing).map((h) => `${h.name}'s release as ${o.title}`)];
+  const suggested = alsoReleasing(o, p);
+  const already = [...own.filter((c) => c.releasing).map((c) => `${p.name}'s release as ${c.title}`), ...[...holders, ...suggested].filter((h) => h.releasing).map((h) => `${h.name}'s release as ${o.title}`)];
   return (
     <ConfirmDialog title={`Select ${p.name}?`} confirmLabel={`Select ${firstName(p.name)}`} onClose={onClose} onConfirm={() => act(() => api('POST', `proposals/${p.id}/select`), `${p.name} was selected for ${o.title}. It is on the board in ${stage}.`)}>
       <p>
@@ -303,6 +335,16 @@ function SelectDialog({ board, opening: o, proposal: p, onClose }: { board: Boar
               <span className="sub">
                 {firstName(h.name)} is serving as {o.title} now, and only one person serves in it.
               </span>
+            </li>
+          ))}
+        {suggested
+          .filter((h) => !h.releasing)
+          .map((h) => (
+            <li key={h.assignmentId}>
+              <Chip kind="release" word>
+                {h.name} · {o.title}
+              </Chip>
+              <span className="sub">Its own card, moved on its own. Not tied to this call.</span>
             </li>
           ))}
       </ul>

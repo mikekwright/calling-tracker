@@ -1,0 +1,514 @@
+{
+  "format": "calling-tracker/v1",
+  "ward": "Maple Grove Ward (invented test data)",
+  "organizations": [
+    {
+      "key": "bishopric",
+      "name": "Bishopric"
+    },
+    {
+      "key": "elders-quorum",
+      "name": "Elders Quorum"
+    },
+    {
+      "key": "relief-society",
+      "name": "Relief Society"
+    },
+    {
+      "key": "primary",
+      "name": "Primary"
+    },
+    {
+      "key": "young-women",
+      "name": "Young Women"
+    },
+    {
+      "key": "aaronic-priesthood-quorums",
+      "name": "Aaronic Priesthood Quorums"
+    },
+    {
+      "key": "sunday-school",
+      "name": "Sunday School"
+    },
+    {
+      "key": "music",
+      "name": "Music"
+    },
+    {
+      "key": "missionary-work",
+      "name": "Missionary Work"
+    },
+    {
+      "key": "temple-and-family-history",
+      "name": "Temple and Family History"
+    },
+    {
+      "key": "ward-activities",
+      "name": "Ward Activities"
+    }
+  ],
+  "callings": [
+    {
+      "key": "ward-clerk",
+      "organization": "bishopric",
+      "title": "Ward Clerk",
+      "multiple": false
+    },
+    {
+      "key": "assistant-ward-clerk",
+      "organization": "bishopric",
+      "title": "Assistant Ward Clerk",
+      "multiple": false
+    },
+    {
+      "key": "executive-secretary",
+      "organization": "bishopric",
+      "title": "Executive Secretary",
+      "multiple": false
+    },
+    {
+      "key": "building-representative",
+      "organization": "bishopric",
+      "title": "Building Representative",
+      "multiple": false
+    },
+    {
+      "key": "eq-president",
+      "organization": "elders-quorum",
+      "title": "Elders Quorum President",
+      "multiple": false
+    },
+    {
+      "key": "eq-secretary",
+      "organization": "elders-quorum",
+      "title": "Elders Quorum Secretary",
+      "multiple": false
+    },
+    {
+      "key": "rs-president",
+      "organization": "relief-society",
+      "title": "Relief Society President",
+      "multiple": false
+    },
+    {
+      "key": "rs-teacher",
+      "organization": "relief-society",
+      "title": "Relief Society Teacher",
+      "multiple": true
+    },
+    {
+      "key": "primary-president",
+      "organization": "primary",
+      "title": "Primary President",
+      "multiple": false
+    },
+    {
+      "key": "primary-teacher",
+      "organization": "primary",
+      "title": "Primary Teacher",
+      "multiple": true
+    },
+    {
+      "key": "nursery-leader",
+      "organization": "primary",
+      "title": "Nursery Leader",
+      "multiple": false
+    },
+    {
+      "key": "primary-pianist",
+      "organization": "primary",
+      "title": "Primary Pianist",
+      "multiple": false
+    },
+    {
+      "key": "yw-president",
+      "organization": "young-women",
+      "title": "Young Women President",
+      "multiple": false
+    },
+    {
+      "key": "yw-advisor",
+      "organization": "young-women",
+      "title": "Young Women Advisor",
+      "multiple": true
+    },
+    {
+      "key": "deacons-adviser",
+      "organization": "aaronic-priesthood-quorums",
+      "title": "Deacons Quorum Adviser",
+      "multiple": false
+    },
+    {
+      "key": "ss-president",
+      "organization": "sunday-school",
+      "title": "Sunday School President",
+      "multiple": false
+    },
+    {
+      "key": "ss-first-counselor",
+      "organization": "sunday-school",
+      "title": "Sunday School First Counselor",
+      "multiple": false
+    },
+    {
+      "key": "ss-teacher",
+      "organization": "sunday-school",
+      "title": "Sunday School Teacher",
+      "multiple": true
+    },
+    {
+      "key": "ward-organist",
+      "organization": "music",
+      "title": "Ward Organist",
+      "multiple": false
+    },
+    {
+      "key": "choir-director",
+      "organization": "music",
+      "title": "Ward Choir Director",
+      "multiple": false
+    },
+    {
+      "key": "choir-member",
+      "organization": "music",
+      "title": "Ward Choir Member",
+      "multiple": true
+    },
+    {
+      "key": "ward-mission-leader",
+      "organization": "missionary-work",
+      "title": "Ward Mission Leader",
+      "multiple": false
+    },
+    {
+      "key": "ward-missionary",
+      "organization": "missionary-work",
+      "title": "Ward Missionary",
+      "multiple": true
+    },
+    {
+      "key": "temple-consultant",
+      "organization": "temple-and-family-history",
+      "title": "Temple and Family History Consultant",
+      "multiple": true
+    },
+    {
+      "key": "activities-committee",
+      "organization": "ward-activities",
+      "title": "Activities Committee Member",
+      "multiple": true
+    }
+  ],
+  "people": [
+    {
+      "key": "sarah-jensen",
+      "name": "Sarah Jensen",
+      "notes": ""
+    },
+    {
+      "key": "karen-shaw",
+      "name": "Karen Shaw",
+      "notes": ""
+    },
+    {
+      "key": "david-nakamura",
+      "name": "David Nakamura",
+      "notes": ""
+    },
+    {
+      "key": "mark-olsen",
+      "name": "Mark Olsen",
+      "notes": ""
+    },
+    {
+      "key": "megan-cho",
+      "name": "Megan Cho",
+      "notes": ""
+    },
+    {
+      "key": "emily-carter",
+      "name": "Emily Carter",
+      "notes": ""
+    },
+    {
+      "key": "rachel-pratt",
+      "name": "Rachel Pratt",
+      "notes": ""
+    },
+    {
+      "key": "jacob-whitlock",
+      "name": "Jacob Whitlock",
+      "notes": ""
+    },
+    {
+      "key": "luis-ortega",
+      "name": "Luis Ortega",
+      "notes": ""
+    },
+    {
+      "key": "ben-atwood",
+      "name": "Ben Atwood",
+      "notes": ""
+    },
+    {
+      "key": "dana-price",
+      "name": "Dana Price",
+      "notes": ""
+    },
+    {
+      "key": "ana-lopez",
+      "name": "Ana Lopez",
+      "notes": ""
+    },
+    {
+      "key": "hannah-reyes",
+      "name": "Hannah Reyes",
+      "notes": ""
+    },
+    {
+      "key": "grace-molina",
+      "name": "Grace Molina",
+      "notes": ""
+    },
+    {
+      "key": "owen-tate",
+      "name": "Owen Tate",
+      "notes": ""
+    },
+    {
+      "key": "nora-whitlock",
+      "name": "Nora Whitlock",
+      "notes": ""
+    },
+    {
+      "key": "eli-barnes",
+      "name": "Eli Barnes",
+      "notes": ""
+    },
+    {
+      "key": "peter-lund",
+      "name": "Peter Lund",
+      "notes": ""
+    },
+    {
+      "key": "tom-becker",
+      "name": "Tom Becker",
+      "notes": ""
+    },
+    {
+      "key": "lena-ford",
+      "name": "Lena Ford",
+      "notes": ""
+    },
+    {
+      "key": "chris-vale",
+      "name": "Chris Vale",
+      "notes": ""
+    },
+    {
+      "key": "mia-soto",
+      "name": "Mia Soto",
+      "notes": ""
+    },
+    {
+      "key": "joel-park",
+      "name": "Joel Park",
+      "notes": ""
+    },
+    {
+      "key": "sam-pruitt",
+      "name": "Sam Pruitt",
+      "notes": ""
+    },
+    {
+      "key": "ruth-adler",
+      "name": "Ruth Adler",
+      "notes": ""
+    },
+    {
+      "key": "paul-greer",
+      "name": "Paul Greer",
+      "notes": ""
+    },
+    {
+      "key": "iris-hahn",
+      "name": "Iris Hahn",
+      "notes": ""
+    },
+    {
+      "key": "noah-kemp",
+      "name": "Noah Kemp",
+      "notes": ""
+    },
+    {
+      "key": "tessa-bloom",
+      "name": "Tessa Bloom",
+      "notes": ""
+    },
+    {
+      "key": "victor-dane",
+      "name": "Victor Dane",
+      "notes": ""
+    }
+  ],
+  "assignments": [
+    {
+      "person": "karen-shaw",
+      "calling": "primary-president",
+      "since": "2023-08-13"
+    },
+    {
+      "person": "sarah-jensen",
+      "calling": "rs-teacher",
+      "since": "2024-03-10"
+    },
+    {
+      "person": "sarah-jensen",
+      "calling": "activities-committee",
+      "since": "2025-01-12"
+    },
+    {
+      "person": "sarah-jensen",
+      "calling": "choir-member",
+      "since": "2023-09-03"
+    },
+    {
+      "person": "david-nakamura",
+      "calling": "ward-missionary",
+      "since": "2025-02-09"
+    },
+    {
+      "person": "mark-olsen",
+      "calling": "ss-first-counselor",
+      "since": "2024-06-02"
+    },
+    {
+      "person": "emily-carter",
+      "calling": "choir-director",
+      "since": "2024-01-14"
+    },
+    {
+      "person": "rachel-pratt",
+      "calling": "primary-teacher",
+      "since": "2024-09-08"
+    },
+    {
+      "person": "lena-ford",
+      "calling": "primary-teacher",
+      "since": "2025-01-05"
+    },
+    {
+      "person": "chris-vale",
+      "calling": "primary-teacher",
+      "since": "2025-01-05"
+    },
+    {
+      "person": "mia-soto",
+      "calling": "primary-teacher",
+      "since": "2025-08-17"
+    },
+    {
+      "person": "joel-park",
+      "calling": "primary-teacher",
+      "since": "2026-01-11"
+    },
+    {
+      "person": "jacob-whitlock",
+      "calling": "building-representative",
+      "since": "2024-11-03"
+    },
+    {
+      "person": "ben-atwood",
+      "calling": "assistant-ward-clerk",
+      "since": "2024-04-21"
+    },
+    {
+      "person": "dana-price",
+      "calling": "nursery-leader",
+      "since": "2025-03-16"
+    },
+    {
+      "person": "ana-lopez",
+      "calling": "primary-pianist",
+      "since": "2025-05-04"
+    },
+    {
+      "person": "peter-lund",
+      "calling": "ward-organist",
+      "since": "2022-10-02"
+    },
+    {
+      "person": "tom-becker",
+      "calling": "ss-teacher",
+      "since": "2024-08-25"
+    },
+    {
+      "person": "ruth-adler",
+      "calling": "ss-teacher",
+      "since": "2025-08-24"
+    },
+    {
+      "person": "paul-greer",
+      "calling": "ss-teacher",
+      "since": "2026-02-01"
+    },
+    {
+      "person": "sam-pruitt",
+      "calling": "eq-secretary",
+      "since": "2024-02-18"
+    },
+    {
+      "person": "iris-hahn",
+      "calling": "rs-president",
+      "since": "2025-06-08"
+    },
+    {
+      "person": "noah-kemp",
+      "calling": "eq-president",
+      "since": "2025-04-13"
+    },
+    {
+      "person": "tessa-bloom",
+      "calling": "yw-president",
+      "since": "2025-09-07"
+    },
+    {
+      "person": "victor-dane",
+      "calling": "executive-secretary",
+      "since": "2024-12-01"
+    }
+  ],
+  "assignees": [
+    {
+      "key": "bishop-hall",
+      "name": "Bishop Hall",
+      "group": "calling"
+    },
+    {
+      "key": "brother-reed",
+      "name": "Brother Reed",
+      "group": "calling"
+    },
+    {
+      "key": "brother-stone",
+      "name": "Brother Stone",
+      "group": "calling"
+    },
+    {
+      "key": "clerk-lee",
+      "name": "Clerk Lee",
+      "group": "recording"
+    },
+    {
+      "key": "sister-vance",
+      "name": "Sister Vance",
+      "group": "recording"
+    }
+  ],
+  "openCallings": [
+    {
+      "calling": "primary-teacher",
+      "note": "One more teacher for the oldest class"
+    }
+  ]
+}

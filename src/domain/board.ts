@@ -101,7 +101,7 @@ export async function getBoard(ctx: Ctx) {
 
   const beingCalled = new Set(changes.filter((c) => c.kind === 'call' && c.status === 'active').map((c) => c.person_id));
   const peopleWithoutCalling = d.people
-    .filter((p) => p.active && !(callingsOf.get(p.id)?.length) && !beingCalled.has(p.id))
+    .filter((p) => p.active && !p.hidden_from_need && !(callingsOf.get(p.id)?.length) && !beingCalled.has(p.id))
     .map((p) => ({ id: p.id as string, name: p.name as string, notes: p.notes as string, proposals: proposalsByPerson.get(p.id) ?? [] }));
 
   const changeList = changes.map((c) => {
@@ -168,17 +168,30 @@ export type Board = Awaited<ReturnType<typeof getBoard>>;
 export type BoardChange = Board['changes'][number];
 export type BoardOpening = Board['openings'][number];
 
-/** Everything for the directory screens, including inactive entries and openings left vacant. */
+/**
+ * Everything for the directory screens, including inactive entries, openings dismissed from
+ * Proposals (status 'vacant'), what is on the board for each calling, and who is hidden from
+ * Members in need.
+ */
 export async function getDirectory(ctx: Ctx) {
   const d = await directory(ctx);
-  const vacant = await ctx.db.query("select o.id, o.calling_id, c.title from openings o join callings c on c.id = o.calling_id where o.status = 'vacant' and c.active order by c.title");
+  const [openings, onBoard] = await Promise.all([
+    ctx.db.query("select o.id, o.calling_id, o.status, c.title from openings o join callings c on c.id = o.calling_id where o.status in ('open', 'vacant') and c.active order by c.title, o.updated_at desc"),
+    ctx.db.query("select ch.calling_id, ch.kind, ch.stage, p.name from changes ch join people p on p.id = ch.person_id where ch.status = 'active' order by p.name"),
+  ]);
+  const vacant = openings.filter((o) => o.status === 'vacant');
   return {
     organizations: d.orgs.map((o) => ({ id: o.id as string, name: o.name as string, sort: o.sort as number })),
     callings: d.callings.map((c) => ({ id: c.id as string, organizationId: c.organization_id as string, organization: c.organization as string, title: c.title as string, multiple: !!c.multiple, active: !!c.active })),
-    people: d.people.map((p) => ({ id: p.id as string, name: p.name as string, notes: p.notes as string, active: !!p.active })),
+    people: d.people.map((p) => ({ id: p.id as string, name: p.name as string, notes: p.notes as string, active: !!p.active, hiddenFromNeed: !!p.hidden_from_need, hiddenNote: (p.hidden_note ?? '') as string })),
     assignments: d.assignments.map((a) => ({ id: a.id as string, personId: a.person_id as string, callingId: a.calling_id as string, since: a.started_on as string | null })),
     leaders: d.leaders.map((l) => ({ id: l.id as string, name: l.name as string, group: l.grp as 'calling' | 'recording', active: !!l.active })),
+    /** Callings in Proposals now (open openings). */
+    open: openings.filter((o) => o.status === 'open').map((o) => ({ openingId: o.id as string, callingId: o.calling_id as string, title: o.title as string })),
+    /** Callings dismissed from Proposals for now; each can be brought back. */
     vacant: vacant.map((v) => ({ openingId: v.id as string, callingId: v.calling_id as string, title: v.title as string })),
+    /** Calls and releases on the board, by calling. */
+    onBoard: onBoard.map((b) => ({ callingId: b.calling_id as string, kind: b.kind as 'call' | 'release', stage: b.stage as Stage, name: b.name as string })),
   };
 }
 
@@ -216,6 +229,8 @@ export async function getPersonRecord(ctx: Ctx, personId: string) {
     name: person.name as string,
     notes: person.notes as string,
     active: !!person.active,
+    hiddenFromNeed: !!person.hidden_from_need,
+    hiddenNote: (person.hidden_note ?? '') as string,
     callings: assignments.map((a) => ({ assignmentId: a.id as string, callingId: a.calling_id as string, title: a.title as string, since: a.started_on as string | null, ended: a.ended_on as string | null })),
     recordNotes: notes.map((n) => ({ id: n.id as string, kind: n.kind as string, body: n.body as string, by: n.created_by as string, at: n.created_at as Date })),
     history: events.map((e) => ({ id: e.id as number, at: e.at as Date, actor: e.actor as string, summary: e.summary as string })),

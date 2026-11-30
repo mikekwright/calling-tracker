@@ -1,5 +1,6 @@
 'use client';
-// People: the list, adding someone by hand, and one person's record.
+// People: the list, adding someone by hand, and one person's record. A person can be hidden from
+// Members in need (the board's people without a calling) with a note, and shown again with one.
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api, useToast } from '../../ui/api';
 import { Badge, Dialog, Icon, SidePanel } from '../../ui/components';
@@ -11,6 +12,7 @@ export function PeopleTab({ dir, change, canEdit }: TabProps) {
   const [q, setQ] = useState('');
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [hiddenOnly, setHiddenOnly] = useState(false);
 
   const callingsOf = useMemo(() => {
     const title = new Map(dir.callings.map((c) => [c.id, c.title]));
@@ -20,7 +22,9 @@ export function PeopleTab({ dir, change, canEdit }: TabProps) {
   }, [dir]);
   // Active people first; the API already sorts by name.
   const people = useMemo(() => [...dir.people.filter((p) => p.active), ...dir.people.filter((p) => !p.active)], [dir.people]);
-  const shown = people.filter((p) => matches(q, p.name, p.notes, ...(callingsOf.get(p.id) ?? [])));
+  const hiddenCount = dir.people.filter((p) => p.hiddenFromNeed).length;
+  const onlyHidden = hiddenOnly && hiddenCount > 0;
+  const shown = people.filter((p) => (!onlyHidden || p.hiddenFromNeed) && matches(q, p.name, p.notes, p.hiddenNote, ...(callingsOf.get(p.id) ?? [])));
   const inactive = dir.people.filter((p) => !p.active).length;
   const open = dir.people.find((p) => p.id === openId) ?? null;
 
@@ -35,9 +39,16 @@ export function PeopleTab({ dir, change, canEdit }: TabProps) {
             <Icon name="plus" /> Add person
           </button>
         ) : null}
+        {hiddenCount ? (
+          <button type="button" className="btn" aria-pressed={onlyHidden} onClick={() => setHiddenOnly((v) => !v)}>
+            {onlyHidden ? 'Show everyone' : `Hidden from Members in need · ${hiddenCount}`}
+          </button>
+        ) : null}
       </div>
       <p className="sub">
-        {dir.people.length - inactive} people{inactive ? ` · ${inactive} inactive` : ''}
+        {onlyHidden
+          ? 'Hidden from Members in need on the board. Open someone to see why, or to show them again.'
+          : `${dir.people.length - inactive} people${inactive ? ` · ${inactive} inactive` : ''}${hiddenCount ? ` · ${hiddenCount} hidden from Members in need` : ''}`}
       </p>
       {shown.length === 0 ? <div className="empty">{q.trim() ? `No one matches “${q}”.` : 'No people yet. Add someone, or import a ward file.'}</div> : null}
       <ul className={s.rows}>
@@ -48,6 +59,7 @@ export function PeopleTab({ dir, change, canEdit }: TabProps) {
                 <span className={s.rowTitle}>{p.name}</span>
                 <span className="sub">{callingsOf.get(p.id)?.join(', ') ?? 'No calling'}</span>
               </span>
+              {p.hiddenFromNeed ? <Badge>Hidden from Members in need</Badge> : null}
               {p.active ? null : <Badge>Inactive</Badge>}
               <Icon name="chevron" />
             </button>
@@ -133,6 +145,7 @@ function PersonEditor({ person, dir, change, canEdit, onClose }: PersonEditorPro
   const [since, setSince] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const [hiding, setHiding] = useState(false);
   useReturnFocus();
   // Focus moves into the panel so keyboard and screen reader users land on the record, not behind it.
   const top = useFocusOnOpen<HTMLDivElement>();
@@ -210,6 +223,31 @@ function PersonEditor({ person, dir, change, canEdit, onClose }: PersonEditorPro
           </div>
         )}
       </div>
+
+      <section className={s.section} aria-labelledby={`${id}-need`}>
+        <h3 id={`${id}-need`}>Members in need</h3>
+        {person.hiddenFromNeed ? (
+          <div className="notice" role="status">
+            <div className="stack" style={{ gap: 4 }}>
+              <p>
+                <strong>Hidden from Members in need.</strong> {person.name} is not listed with the people without a calling on the board until shown again.
+              </p>
+              {person.hiddenNote ? <p className={s.readText}>Why: {person.hiddenNote}</p> : null}
+            </div>
+          </div>
+        ) : (
+          <p className="sub">
+            {person.name} is listed in Members in need on the board whenever they have no calling. Hide them there when now is not the time, for example during an illness or a move.
+          </p>
+        )}
+        {canEdit ? (
+          <div>
+            <button type="button" className="btn" disabled={busy} onClick={() => setHiding(true)}>
+              {person.hiddenFromNeed ? 'Show again in Members in need' : 'Hide from Members in need'}
+            </button>
+          </div>
+        ) : null}
+      </section>
 
       <section className={s.section} aria-labelledby={`${id}-current`}>
         <h3 id={`${id}-current`}>Current callings</h3>
@@ -374,6 +412,69 @@ function PersonEditor({ person, dir, change, canEdit, onClose }: PersonEditorPro
           ))}
         </ul>
       </section>
+      {hiding ? (
+        <HideDialog
+          person={person}
+          onClose={() => setHiding(false)}
+          onSave={(why) =>
+            run(
+              () => api('POST', `people/${encodeURIComponent(person.id)}/${person.hiddenFromNeed ? 'unhide' : 'hide'}`, { note: why }),
+              person.hiddenFromNeed ? `${person.name} is shown in Members in need again.` : `${person.name} is hidden from Members in need.`,
+            )
+          }
+        />
+      ) : null}
     </SidePanel>
+  );
+}
+
+/** Hiding a person from Members in need, or showing them again. Either way a note says why. */
+function HideDialog({ person, onClose, onSave }: { person: DirPerson; onClose: () => void; onSave: (note: string) => Promise<boolean> }) {
+  const [why, setWhy] = useState('');
+  const [busy, setBusy] = useState(false);
+  const first = useFocusOnOpen<HTMLTextAreaElement>();
+  useReturnFocus();
+  const showing = person.hiddenFromNeed;
+  const fieldId = `hide-${person.id}-why`;
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!why.trim()) return;
+    setBusy(true);
+    const ok = await onSave(why.trim());
+    setBusy(false);
+    if (ok) onClose();
+  };
+  return (
+    <Dialog
+      title={showing ? `Show ${person.name} again?` : `Hide ${person.name}?`}
+      onClose={onClose}
+      width={520}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" form={`${fieldId}-form`} className="btn primary" disabled={busy || !why.trim()}>
+            {showing ? 'Show again' : 'Hide'}
+          </button>
+        </>
+      }
+    >
+      <form id={`${fieldId}-form`} className="stack" style={{ gap: 12 }} onSubmit={submit}>
+        <p className="sub">
+          {showing
+            ? `${person.name} will be listed in Members in need on the board again while they have no calling.`
+            : `${person.name} stops being listed in Members in need on the board until someone shows them again here. They can still be proposed for a calling.`}
+        </p>
+        {showing && person.hiddenNote ? <p className={s.readText}>Hidden because: {person.hiddenNote}</p> : null}
+        <div className="field">
+          <label htmlFor={fieldId}>Why?</label>
+          <textarea id={fieldId} ref={first} className="input" value={why} onChange={(e) => setWhy(e.target.value)} maxLength={1000} required aria-describedby={`${fieldId}-help`} />
+          <span id={`${fieldId}-help`} className="sub">
+            Required. Kept in {person.name}’s history.
+          </span>
+        </div>
+      </form>
+    </Dialog>
   );
 }

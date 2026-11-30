@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db/adapter';
-import { addPersonNote, removeCalling, updateLeader } from '@/domain/directory';
+import { addPersonNote, hidePerson, removeCalling, updateLeader } from '@/domain/directory';
 import { leaveVacant, moveChanges, openCalling, propose, putOnHold, recordResponse, releaseOnly, selectProposal } from '@/domain/workflow';
 import type { Ctx } from '@/domain/types';
 import { handle } from '@/server/api';
@@ -168,6 +168,11 @@ const WALK: Record<string, (w: { ctx: Ctx; a: Ward['a'] }) => Promise<Step>> = {
   'POST people': async () => ({ path: 'people', body: { name: 'Gus Grove' } }),
   'PATCH people/:id': async () => ({ path: 'people/eve', body: { name: 'Eve Elmwood' } }),
   'POST people/:id/notes': async () => ({ path: 'people/eve/notes', body: { body: 'Prefers weekday evenings for visits' } }),
+  'POST people/:id/hide': async () => ({ path: 'people/eve/hide', body: { note: 'Away at school until June' } }),
+  'POST people/:id/unhide': async ({ ctx }) => {
+    await hidePerson(ctx, 'dot', { note: 'Caring for a parent' });
+    return { path: 'people/dot/unhide', body: { note: 'Ready for a calling again' } };
+  },
   'POST leaders': async () => ({ path: 'leaders', body: { name: 'Brother Reed', group: 'calling' } }),
   'PATCH leaders/:id': async () => ({ path: 'leaders/clerk', body: { active: false } }),
   'POST assignments': async () => ({ path: 'assignments', body: { personId: 'dot', callingId: 'organist' } }),

@@ -1,7 +1,10 @@
 'use client';
-// Callings by organization, who serves in each now, callings that were left vacant, and
-// (on request) callings that were removed, so they can be brought back.
+// The ward's list of callings: the one place a calling is made, edited or removed; the board
+// only picks from it. By organization, each with who serves in it now and where it stands:
+// in Proposals, on the board, or dismissed from Proposals for now (and brought back from here).
+// Removed callings show on request, so they can be brought back.
 import { useMemo, useState, type FormEvent } from 'react';
+import { STAGE_NAMES } from '@/domain/stages';
 import { AddCallingDialog } from '../../ui/AddCallingDialog';
 import { api } from '../../ui/api';
 import { Badge, Dialog, Icon } from '../../ui/components';
@@ -9,7 +12,7 @@ import { SearchBox, matches, useFocusOnOpen, useReturnFocus } from './helpers';
 import { RemoveCallingDialog } from '../../ui/RemoveCallingDialog';
 import { NameDialog } from './NameDialog';
 import s from './directory.module.css';
-import type { DirCalling, TabProps } from './types';
+import type { DirCalling, Directory, TabProps } from './types';
 
 type Open = { kind: 'organization' } | { kind: 'calling'; organizationId?: string } | { kind: 'edit'; calling: DirCalling } | { kind: 'remove'; calling: DirCalling } | null;
 
@@ -17,8 +20,17 @@ export function CallingsTab({ dir, change, canEdit, isAdmin }: TabProps) {
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<Open>(null);
   const [showRemoved, setShowRemoved] = useState(false);
+  const [dismissedOnly, setDismissedOnly] = useState(false);
   const close = () => setOpen(null);
   const removedCount = dir.callings.filter((c) => !c.active).length;
+  const dismissedOf = useMemo(() => new Map(dir.vacant.map((v) => [v.callingId, v])), [dir.vacant]);
+  const inProposals = useMemo(() => new Set(dir.open.map((o) => o.callingId)), [dir.open]);
+  const boardOf = useMemo(() => {
+    const out = new Map<string, Directory['onBoard']>();
+    for (const b of dir.onBoard) out.set(b.callingId, [...(out.get(b.callingId) ?? []), b]);
+    return out;
+  }, [dir.onBoard]);
+  const shownDismissed = dismissedOnly && dir.vacant.length > 0;
 
   const servingIn = useMemo(() => {
     const name = new Map(dir.people.map((p) => [p.id, p.name]));
@@ -27,8 +39,11 @@ export function CallingsTab({ dir, change, canEdit, isAdmin }: TabProps) {
     return out;
   }, [dir]);
   const groups = dir.organizations
-    .map((o) => ({ ...o, callings: dir.callings.filter((c) => c.organizationId === o.id && (c.active || showRemoved) && matches(q, c.title, o.name, ...(servingIn.get(c.id) ?? []))) }))
-    .filter((o) => o.callings.length || !q.trim());
+    .map((o) => ({ ...o, callings: dir.callings.filter(
+        (c) => c.organizationId === o.id && (shownDismissed ? dismissedOf.has(c.id) : c.active || showRemoved) && matches(q, c.title, o.name, ...(servingIn.get(c.id) ?? [])),
+      ),
+    }))
+    .filter((o) => o.callings.length || (!q.trim() && !shownDismissed));
 
   return (
     <div className="stack" style={{ gap: 16 }}>
@@ -46,12 +61,18 @@ export function CallingsTab({ dir, change, canEdit, isAdmin }: TabProps) {
             </button>
           </>
         ) : null}
-        {removedCount ? (
+        {dir.vacant.length ? (
+          <button type="button" className="btn" aria-pressed={shownDismissed} onClick={() => setDismissedOnly((v) => !v)}>
+            {shownDismissed ? 'Show all callings' : `Dismissed only · ${dir.vacant.length}`}
+          </button>
+        ) : null}
+        {removedCount && !shownDismissed ? (
           <button type="button" className="btn" aria-pressed={showRemoved} onClick={() => setShowRemoved((v) => !v)}>
             {showRemoved ? 'Hide removed' : `Show removed · ${removedCount}`}
           </button>
         ) : null}
       </div>
+      {shownDismissed ? <p className="sub">Callings dismissed from Proposals for now. Bring one back when it is time to fill it.</p> : null}
       {groups.length === 0 ? <div className="empty">{q.trim() ? `No calling matches “${q}”.` : 'No organizations yet. Add one, or import a ward file.'}</div> : null}
       <div className={s.cards}>
         {groups.map((o) => (
@@ -70,29 +91,47 @@ export function CallingsTab({ dir, change, canEdit, isAdmin }: TabProps) {
             <ul className={s.plain}>
               {o.callings.map((c) => {
                 const serving = servingIn.get(c.id) ?? [];
+                const dismissed = c.active ? dismissedOf.get(c.id) : undefined;
+                const board = boardOf.get(c.id) ?? [];
                 return (
-                  <li key={c.id} className={`${s.item} ${s.itemRow} ${c.active ? '' : s.inactive}`}>
+                  <li key={c.id} className={`${s.item} ${s.itemRow} ${s.callingRow} ${c.active ? '' : s.inactive}`}>
                     <span className={s.rowText}>
                       <span className={s.rowTitle}>{c.title}</span>
                       <span className="sub">{serving.length ? serving.join(', ') : 'No one serving'}</span>
-                      {c.multiple || !c.active ? (
-                        <span className="row wrap" style={{ gap: 6, paddingTop: 3 }}>
-                          {c.multiple ? <Badge icon="people">Several serve at once</Badge> : null}
-                          {c.active ? null : <Badge>Removed</Badge>}
-                        </span>
-                      ) : null}
+                      <span className="row wrap" style={{ gap: 6, paddingTop: 3 }}>
+                        {c.multiple ? <Badge icon="people">Shared</Badge> : <Badge icon="person">Distinct</Badge>}
+                        {!c.active ? <Badge>Removed</Badge> : null}
+                        {c.active && inProposals.has(c.id) ? <Badge>In Proposals</Badge> : null}
+                        {c.active && dismissed ? <Badge icon="clock">Dismissed</Badge> : null}
+                        {c.active
+                          ? board.map((b, i) => (
+                              <Badge key={i} icon={b.kind === 'call' ? 'call' : 'release'}>
+                                On the board: {b.name}’s {b.kind === 'call' ? 'call' : 'release'} · {STAGE_NAMES[b.stage]}
+                              </Badge>
+                            ))
+                          : null}
+                      </span>
                     </span>
-                    {!isAdmin ? null : c.active ? (
+                    {!c.active && !isAdmin ? null : c.active ? (
                       <span className={s.rowActions}>
-                        <button type="button" className="btn" onClick={() => setOpen({ kind: 'edit', calling: c })}>
-                          Edit<span className="visually-hidden"> {c.title}</span>
-                        </button>
-                        <button type="button" className="btn danger" onClick={() => setOpen({ kind: 'remove', calling: c })}>
-                          Remove<span className="visually-hidden"> {c.title}</span>
-                        </button>
+                        {canEdit && dismissed ? (
+                          <button type="button" className="btn" onClick={() => change(() => api('POST', `openings/${encodeURIComponent(dismissed.openingId)}/restore`), `${c.title} is back in Proposals.`)}>
+                            Bring back to proposals<span className="visually-hidden"> {c.title}</span>
+                          </button>
+                        ) : null}
+                        {isAdmin ? (
+                          <>
+                            <button type="button" className="btn" onClick={() => setOpen({ kind: 'edit', calling: c })}>
+                              Edit<span className="visually-hidden"> {c.title}</span>
+                            </button>
+                            <button type="button" className="btn danger" onClick={() => setOpen({ kind: 'remove', calling: c })}>
+                              Remove<span className="visually-hidden"> {c.title}</span>
+                            </button>
+                          </>
+                        ) : null}
                       </span>
                     ) : (
-                      <button type="button" className="btn" onClick={() => change(() => api('POST', `callings/${encodeURIComponent(c.id)}/restore`), serving.length ? `${c.title} is back.` : `${c.title} is back, and in Open callings.`)}>
+                      <button type="button" className="btn" onClick={() => change(() => api('POST', `callings/${encodeURIComponent(c.id)}/restore`), serving.length ? `${c.title} is back.` : `${c.title} is back, and in Proposals.`)}>
                         Bring back<span className="visually-hidden"> {c.title}</span>
                       </button>
                     )}
@@ -104,32 +143,12 @@ export function CallingsTab({ dir, change, canEdit, isAdmin }: TabProps) {
         ))}
       </div>
 
-      <section className={`panel ${s.narrow}`} aria-labelledby="left-vacant">
-        <h3 id="left-vacant">Left vacant</h3>
-        <p className="sub" style={{ padding: '4px 0 6px' }}>
-          Callings taken out of Open callings on purpose. Bring one back when it is time to fill it.
-        </p>
-        {dir.vacant.length === 0 ? <p className="sub">No calling is left vacant.</p> : null}
-        <ul className={s.plain}>
-          {dir.vacant.map((v) => (
-            <li key={v.openingId} className={`${s.item} ${s.itemRow}`}>
-              <span className={s.rowTitle}>{v.title}</span>
-              {canEdit ? (
-                <button type="button" className="btn" onClick={() => change(() => api('POST', `openings/${encodeURIComponent(v.openingId)}/restore`), `${v.title} is back in Open callings.`)}>
-                  Bring back<span className="visually-hidden"> {v.title}</span>
-                </button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      </section>
-
       {open?.kind === 'organization' ? (
         <NameDialog title="Add organization" label="Name" action="Add organization" onClose={close} onSave={(name) => change(() => api('POST', 'organizations', { name }), `${name} was added.`)}>
           <p className="sub">An organization is the heading its callings are listed under, such as Primary or Sunday School.</p>
         </NameDialog>
       ) : null}
-      {open?.kind === 'calling' ? <AddCallingDialog organizationId={open.organizationId} onClose={close} /> : null}
+      {open?.kind === 'calling' ? <AddCallingDialog organizationId={open.organizationId} onClose={close} offerListOnly /> : null}
       {open?.kind === 'remove' ? <RemoveCallingDialog calling={open.calling} onClose={close} run={change} /> : null}
       {open?.kind === 'edit' ? <CallingDialog calling={open.calling} serving={servingIn.get(open.calling.id)?.length ?? 0} onClose={close} change={change} /> : null}
     </div>
@@ -143,7 +162,7 @@ interface CallingDialogProps extends Pick<TabProps, 'change'> {
   onClose: () => void;
 }
 
-/** Editing a calling's title and whether several serve in it. Adding is AddCallingDialog; removing has its own button. */
+/** Editing a calling's title and whether it is distinct (one person at a time). Adding is AddCallingDialog; removing has its own button. */
 function CallingDialog({ calling, serving = 0, change, onClose }: CallingDialogProps) {
   const [title, setTitle] = useState(calling.title);
   const [multiple, setMultiple] = useState(calling.multiple);
@@ -185,10 +204,10 @@ function CallingDialog({ calling, serving = 0, change, onClose }: CallingDialogP
           <input id="calling-title" ref={first} className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} autoComplete="off" required />
         </div>
         <label className="check">
-          <input type="checkbox" checked={multiple} onChange={(e) => setMultiple(e.target.checked)} />
+          <input type="checkbox" checked={!multiple} onChange={(e) => setMultiple(!e.target.checked)} />
           <span>
-            More than one person can serve in this
-            <span className="sub"> · teachers, ward missionaries, committee members</span>
+            Distinct (only one person at a time)
+            <span className="sub"> · untick for callings several people share, such as teachers or ward missionaries</span>
           </span>
         </label>
       </form>

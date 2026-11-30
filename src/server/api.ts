@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { Db } from '@/db/adapter';
 import { getDb } from '@/db';
 import { getArchive, getBoard, getDirectory, getHistory, getPersonRecord, getVersion } from '@/domain/board';
-import { addCalling, addLeader, addOrganization, addPerson, addPersonNote, createCalling, endAssignment, removeCalling, restoreCalling, setAssignment, updateCalling, updateLeader, updatePerson } from '@/domain/directory';
+import { addCalling, addLeader, addOrganization, addPerson, addPersonNote, createCalling, endAssignment, hidePerson, removeCalling, restoreCalling, setAssignment, unhidePerson, updateCalling, updateLeader, updatePerson } from '@/domain/directory';
 import { RuleError } from '@/domain/errors';
 import { applyImport, exportWard, previewImport } from '@/domain/transfer';
 import { STAGES, type Ctx } from '@/domain/types';
@@ -95,13 +95,16 @@ const routes: Route[] = [
     'POST',
     'callings/new',
     'admin',
-    async (c) => createCalling(c.ctx, await c.body(z.object({ organizationId: id.optional(), organizationName: text(200).optional(), title: text(200), multiple: z.boolean().optional() }))),
+    async (c) => createCalling(c.ctx, await c.body(z.object({ organizationId: id.optional(), organizationName: text(200).optional(), title: text(200), multiple: z.boolean().optional(), open: z.boolean().optional() }))),
   ],
   ['POST', 'callings/:id/remove', 'admin', (c) => removeCalling(c.ctx, c.params.id)],
   ['POST', 'callings/:id/restore', 'admin', (c) => restoreCalling(c.ctx, c.params.id)],
   ['PATCH', 'callings/:id', 'admin', async (c) => updateCalling(c.ctx, c.params.id, await c.body(z.object({ title: text(200).optional(), multiple: z.boolean().optional(), active: z.boolean().optional(), organizationId: id.optional() })))],
   ['POST', 'people', 'editor', async (c) => addPerson(c.ctx, await c.body(z.object({ name: text(200), notes: text(4000).optional() })))],
   ['PATCH', 'people/:id', 'editor', async (c) => updatePerson(c.ctx, c.params.id, await c.body(z.object({ name: text(200).optional(), notes: text(4000).optional(), active: z.boolean().optional() })))],
+  // Hidden from, or shown again in, Members in need; each needs a note saying why.
+  ['POST', 'people/:id/hide', 'editor', async (c) => hidePerson(c.ctx, c.params.id, await c.body(z.object({ note: text(1000) })))],
+  ['POST', 'people/:id/unhide', 'editor', async (c) => unhidePerson(c.ctx, c.params.id, await c.body(z.object({ note: text(1000) })))],
   ['POST', 'people/:id/notes', 'editor', async (c) => addPersonNote(c.ctx, { personId: c.params.id, ...(await c.body(z.object({ body: text(4000) }))) })],
   ['POST', 'leaders', 'admin', async (c) => addLeader(c.ctx, await c.body(z.object({ name: text(200), group: z.enum(['calling', 'recording']) })))],
   ['PATCH', 'leaders/:id', 'admin', async (c) => updateLeader(c.ctx, c.params.id, await c.body(z.object({ name: text(200).optional(), group: z.enum(['calling', 'recording']).optional(), active: z.boolean().optional() })))],

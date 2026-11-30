@@ -1,6 +1,7 @@
 'use client';
 // One card: one change. A header band with the person's name, coloured by the calling's organization,
 // the calling as the title, who is responsible now, and the hold and next-step buttons at the bottom.
+// A card on hold gets a hatched body and an "On hold" ribbon across its bottom-left corner.
 import { useDraggable } from '@dnd-kit/core';
 import type { CSSProperties } from 'react';
 import { useBoard, type BoardChange } from '../../ui/api';
@@ -112,6 +113,11 @@ export function BoardCard({ change: c, colour, phone }: { change: BoardChange; c
             </button>
           ) : null}
         </div>
+      ) : null}
+      {c.onHold ? (
+        <span className="bd-ribbon" aria-hidden="true">
+          On hold
+        </span>
       ) : null}
     </article>
   );

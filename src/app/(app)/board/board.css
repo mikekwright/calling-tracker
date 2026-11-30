@@ -6,8 +6,7 @@
   --bd-done: #e2f0e6;       /* the complete section */
   --bd-col: #eef0f3;        /* in-progress columns, alternating */
   --bd-col-alt: #e1e5ea;
-  --bd-held: #fdeaea;       /* a card on hold */
-  --bd-held-line: #d9a3a3;
+  --bd-hatch: rgba(163, 38, 26, 0.11); /* the stripes over a card on hold */
   --bd-colw: 290px;         /* one in-progress column */
   --bd-sidew: 290px;        /* the start and complete sections */
 }
@@ -94,8 +93,16 @@
 .bd-step svg { flex-shrink: 0; }
 .bd-wrap { white-space: normal; text-align: center; padding-top: 6px; padding-bottom: 6px; }
 
-/* On hold: the whole card turns light red, says so, and shows the note. */
-.bd-card.held { background: var(--bd-held); border-color: var(--bd-held-line); }
+/* On hold: a red outline, a light red hatch over the card body (the header keeps its organization
+   colour), an "On hold" ribbon across the bottom-left corner, and the note in a white box. The words
+   "On hold" are always shown, so it never relies on colour alone. */
+.bd-card.held { border: 2px solid var(--danger); background: var(--surface) repeating-linear-gradient(135deg, var(--bd-hatch) 0 8px, transparent 8px 18px); }
+.bd-card.held .bd-title, .bd-card.held .bd-assigned { align-self: flex-start; border-radius: 4px; background: rgba(255, 255, 255, 0.9); }
+.bd-card.held .bd-title { margin: 8px 8px 0; padding: 2px 4px; }
+.bd-card.held .bd-assigned { margin-left: -4px; padding: 2px 4px; }
+.bd-card.held .bd-card-actions { padding-top: 6px; }
+.bd-card.held .bd-card-body:last-child { padding-bottom: 56px; } /* no buttons (read only): keep the ribbon clear of the note */
+.bd-ribbon { position: absolute; bottom: 20px; left: -32px; z-index: 2; width: 128px; padding: 4px 0; transform: rotate(45deg); background: var(--danger); color: #fff; box-shadow: 0 2px 4px rgba(21, 23, 28, 0.25); text-align: center; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; pointer-events: none; }
 .bd-hold { margin: 0; padding: 8px 10px; border-radius: 10px; background: #fff; border: 1.5px solid var(--danger); display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
 .bd-hold strong { color: var(--danger); font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; }
 .bd-card.held .bd-step { border-color: var(--danger); color: var(--danger); background: #fff; }

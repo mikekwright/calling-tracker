@@ -138,3 +138,6 @@
   .bd-fields { grid-template-columns: 1fr; }
   .bd-inline-form { flex-direction: column; align-items: stretch; }
 }
+
+/* A change on hold: one plain line with the note, until the new board (WD-CALL-34). */
+.bd-hold-note { margin: 0; font-weight: 700; }

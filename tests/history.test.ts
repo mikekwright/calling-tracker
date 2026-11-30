@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db/adapter';
 import { addPersonNote, removeCalling, updateLeader } from '@/domain/directory';
-import { leaveVacant, moveChanges, openCalling, propose, recordResponse, releaseOnly, selectProposal } from '@/domain/workflow';
+import { leaveVacant, moveChanges, openCalling, propose, putOnHold, recordResponse, releaseOnly, selectProposal } from '@/domain/workflow';
 import type { Ctx } from '@/domain/types';
 import { handle } from '@/server/api';
 import { expectRule, freshDb, tinyWard } from './helpers';
@@ -150,6 +150,12 @@ const WALK: Record<string, (w: { ctx: Ctx; a: Ward['a'] }) => Promise<Step>> = {
   },
   'PATCH changes/:id': async () => ({ path: `changes/${(await select('dot', 'organist'))[0]}`, body: { note: 'Asked to start in the new year' } }),
   'POST changes/:id/cancel': async () => ({ path: `changes/${(await select('dot', 'organist'))[0]}/cancel` }),
+  'POST changes/hold': async () => ({ path: 'changes/hold', body: { changeIds: await select('dot', 'organist'), note: 'Waiting for the new year' } }),
+  'POST changes/unhold': async (w) => {
+    const changeIds = await select('dot', 'organist');
+    await putOnHold(w.ctx, { changeIds, note: 'Waiting for the new year' });
+    return { path: 'changes/unhold', body: { changeIds, note: 'The new year is here' } };
+  },
   'POST organizations': async () => ({ path: 'organizations', body: { name: 'Sunday School' } }),
   'POST callings': async () => ({ path: 'callings', body: { organizationId: 'music', title: 'Choir Director' } }),
   'POST callings/new': async () => ({ path: 'callings/new', body: { organizationName: 'Sunday School', title: 'Course Teacher', multiple: true } }),

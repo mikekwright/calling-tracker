@@ -30,6 +30,22 @@ function contrast(a: string, b: string) {
   return (x + 0.05) / (y + 0.05);
 }
 
+/** Hue (0–360) and saturation (0–1) of a #rrggbb colour. */
+function hueSat(hex: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  const l = (max + min) / 2;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  let h = 0;
+  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return { h: (h * 60 + 360) % 360, s };
+}
+const hueGap = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
+/** The on-hold colours in board.css: the card background and the "On hold" text and border. */
+const HOLD_COLOURS = ['#fdeaea', '#a3261a'];
+
 describe('board model', () => {
   it('puts every change on the board in exactly one cell of its own lane', () => {
     const shown = board.changes.filter((c) => c.status === 'active' || c.status === 'done');
@@ -73,5 +89,24 @@ describe('board model', () => {
     const used = board.organizations.slice(0, ORG_PALETTE.length).map((o) => colours.get(o.name));
     expect(new Set(used).size).toBe(used.length);
     for (const hex of ORG_PALETTE) expect(contrast(hex, '#ffffff')).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('keeps every header colour well away from the on-hold red', () => {
+    for (const hex of ORG_PALETTE) {
+      const { h, s } = hueSat(hex);
+      // A grey can be any hue; anything with colour must be at least 45° from red and from the hold colours.
+      if (s < 0.25) continue;
+      expect(hueGap(h, 0), `${hex} is too close to red`).toBeGreaterThanOrEqual(45);
+      for (const hold of HOLD_COLOURS) expect(hueGap(h, hueSat(hold).h), `${hex} is too close to ${hold}`).toBeGreaterThanOrEqual(45);
+    }
+  });
+
+  it('makes neighbouring header colours clearly different', () => {
+    ORG_PALETTE.forEach((hex, i) => {
+      const next = ORG_PALETTE[(i + 1) % ORG_PALETTE.length];
+      const [a, b] = [hueSat(hex), hueSat(next)];
+      if (a.s < 0.25 || b.s < 0.25) return;
+      expect(hueGap(a.h, b.h), `${hex} and ${next} are too alike`).toBeGreaterThanOrEqual(60);
+    });
   });
 });

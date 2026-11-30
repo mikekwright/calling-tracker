@@ -332,19 +332,35 @@ function CompleteSection({ changes, colours, phone, loading, completeDays, dragg
 
 // ---------- the in-progress lanes ----------
 
+/**
+ * The two lanes share the column headers and the sideways scroll, and split the height between
+ * them: each lane scrolls down on its own, so the Releases lane is always in view. The lane labels
+ * sit in their own column outside the sideways scroll, so they stay visible too.
+ */
 function Lanes({ changes, colours, loading, dragging, canDrop }: { changes: BoardChange[]; colours: Map<string, string>; loading: boolean; dragging: BoardChange | null; canDrop: boolean }) {
   return (
-    <section className="bd-middle" aria-label="In progress" tabIndex={-1}>
-      <div className="bd-lanes">
-        <div className="bd-corner" aria-hidden="true" />
-        {IN_PROGRESS.map((col, i) => (
-          <h2 key={col.stage} className={`bd-colhead ${i % 2 ? 'alt' : ''}`}>
-            {col.name}
-          </h2>
-        ))}
+    <section className="bd-middle" aria-label="In progress">
+      <div className="bd-lane-labels" aria-hidden="true">
+        <div className="bd-corner" />
         {LANES.map((lane) => (
-          <LaneRow key={lane.id} lane={lane} changes={changes} colours={colours} loading={loading} dragging={dragging} canDrop={canDrop} />
+          <div key={lane.id} className={`bd-lanehead ${lane.id}`}>
+            <span>{lane.name}</span>
+          </div>
         ))}
+      </div>
+      <div className="bd-scroll">
+        <div className="bd-lanes">
+          <div className="bd-colheads">
+            {IN_PROGRESS.map((col, i) => (
+              <h2 key={col.stage} className={`bd-colhead ${i % 2 ? 'alt' : ''}`}>
+                {col.name}
+              </h2>
+            ))}
+          </div>
+          {LANES.map((lane) => (
+            <LaneRow key={lane.id} lane={lane} changes={changes} colours={colours} loading={loading} dragging={dragging} canDrop={canDrop} />
+          ))}
+        </div>
       </div>
     </section>
   );
@@ -352,29 +368,28 @@ function Lanes({ changes, colours, loading, dragging, canDrop }: { changes: Boar
 
 function LaneRow({ lane, changes, colours, loading, dragging, canDrop }: { lane: (typeof LANES)[number]; changes: BoardChange[]; colours: Map<string, string>; loading: boolean; dragging: BoardChange | null; canDrop: boolean }) {
   return (
-    <>
-      <div className={`bd-lanehead ${lane.id}`}>
-        <span>{lane.name}</span>
+    <section className={`bd-lane ${lane.id}`} aria-label={lane.name}>
+      <div className="bd-lane-grid">
+        {IN_PROGRESS.map((col, i) =>
+          laneHas(lane.id, col.stage) ? (
+            <DropZone
+              key={col.stage}
+              id={`drop:${lane.id}:${col.stage}`}
+              data={{ lane: lane.id, stage: col.stage, label: `${col.name}, ${lane.name}` }}
+              disabled={!canDrop || (!!dragging && dragging.kind !== lane.id)}
+              className={`bd-cell ${lane.id} ${i % 2 ? 'alt' : ''}`}
+              label={`${lane.name} in ${col.name}`}
+            >
+              <Cards changes={cardsIn(changes, lane.id, col.stage)} colours={colours} phone={false} loading={loading} />
+            </DropZone>
+          ) : (
+            <div key={col.stage} className={`bd-cell ${lane.id} skip ${i % 2 ? 'alt' : ''}`}>
+              <span className="sub">Releases are not set apart</span>
+            </div>
+          ),
+        )}
       </div>
-      {IN_PROGRESS.map((col, i) =>
-        laneHas(lane.id, col.stage) ? (
-          <DropZone
-            key={col.stage}
-            id={`drop:${lane.id}:${col.stage}`}
-            data={{ lane: lane.id, stage: col.stage, label: `${col.name}, ${lane.name}` }}
-            disabled={!canDrop || (!!dragging && dragging.kind !== lane.id)}
-            className={`bd-cell ${lane.id} ${i % 2 ? 'alt' : ''}`}
-            label={`${lane.name} in ${col.name}`}
-          >
-            <Cards changes={cardsIn(changes, lane.id, col.stage)} colours={colours} phone={false} loading={loading} />
-          </DropZone>
-        ) : (
-          <div key={col.stage} className={`bd-cell ${lane.id} skip ${i % 2 ? 'alt' : ''}`}>
-            <span className="sub">Releases are not set apart</span>
-          </div>
-        ),
-      )}
-    </>
+    </section>
   );
 }
 

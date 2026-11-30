@@ -33,19 +33,26 @@
 .bd-complete-lane { display: flex; flex-direction: column; gap: 8px; min-height: 64px; padding: 4px; border-radius: 12px; }
 .bd-empty { margin: 0; padding: 4px 2px; color: var(--sub); font-size: 13px; }
 
-/* In progress: a grid of lanes and columns that scrolls sideways (and down) inside itself. */
-.bd-middle { flex: 1 1 auto; min-width: 0; min-height: 0; overflow: auto; border-radius: 16px; background: var(--bd-col); overscroll-behavior-x: contain; }
-.bd-middle:focus { outline: none; }
-.bd-lanes { display: grid; grid-template-columns: 44px repeat(5, var(--bd-colw)); grid-template-rows: auto auto auto; width: max-content; min-height: 100%; }
-.bd-corner, .bd-colhead { position: sticky; top: 0; z-index: 3; }
-.bd-corner { left: 0; z-index: 4; background: var(--bd-col); border-bottom: 2px solid rgba(21, 23, 28, 0.12); }
-.bd-colhead { margin: 0; padding: 14px 14px 10px; font-family: var(--font); font-size: 14px; font-weight: 700; background: var(--bd-col); border-bottom: 2px solid rgba(21, 23, 28, 0.12); }
-.bd-colhead.alt, .bd-cell.alt { background: var(--bd-col-alt); }
-.bd-lanehead { position: sticky; left: 0; z-index: 2; background: var(--ink); color: var(--surface); display: flex; align-items: flex-start; justify-content: center; padding: 14px 0; }
-.bd-lanehead.release { background: #5a3a12; border-top: 4px solid var(--bd-col); }
+/* In progress: the lane labels on the left, then the columns. The column headers and the sideways
+   scroll are shared; the two lanes split the height and each scrolls down on its own. */
+:root { --bd-headh: 48px; }
+.bd-middle { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; border-radius: 16px; overflow: hidden; background: var(--bd-col); }
+.bd-lane-labels { flex: 0 0 44px; display: flex; flex-direction: column; background: var(--bd-col); z-index: 3;
+  /* the same scrollbar gutter as the columns beside it, so the labels line up with their lanes */
+  overflow-x: scroll; overflow-y: hidden; scrollbar-color: transparent transparent; }
+.bd-corner { flex: 0 0 var(--bd-headh); border-bottom: 2px solid rgba(21, 23, 28, 0.12); }
+.bd-lanehead { flex: 1 1 0; min-height: 0; background: var(--ink); color: var(--surface); display: flex; align-items: flex-start; justify-content: center; padding: 14px 0; }
+.bd-lanehead.release { background: #3b4252; border-top: 4px solid var(--bg); }
 .bd-lanehead span { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
-.bd-cell { min-height: 160px; padding: 10px; display: flex; flex-direction: column; gap: 10px; background: var(--bd-col); }
-.bd-cell.release { border-top: 4px solid var(--bg); }
+.bd-scroll { flex: 1 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
+.bd-lanes { width: max-content; height: 100%; display: flex; flex-direction: column; }
+.bd-colheads { flex: 0 0 var(--bd-headh); display: grid; grid-template-columns: repeat(5, var(--bd-colw)); }
+.bd-colhead { margin: 0; padding: 0 14px; display: flex; align-items: center; font-family: var(--font); font-size: 14px; font-weight: 700; background: var(--bd-col); border-bottom: 2px solid rgba(21, 23, 28, 0.12); }
+.bd-lane { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain; }
+.bd-lane.release { border-top: 4px solid var(--bg); }
+.bd-lane-grid { display: grid; grid-template-columns: repeat(5, var(--bd-colw)); min-height: 100%; }
+.bd-colhead.alt, .bd-cell.alt { background: var(--bd-col-alt); }
+.bd-cell { padding: 10px; display: flex; flex-direction: column; gap: 10px; background: var(--bd-col); }
 .bd-cell.skip { align-items: center; justify-content: center; background-image: repeating-linear-gradient(135deg, transparent 0 10px, rgba(21, 23, 28, 0.05) 10px 20px); }
 .bd-cell.over, .bd-complete-lane.over { outline: 3px solid var(--ink); outline-offset: -3px; }
 .bd-none { margin: 0; padding: 14px 6px; border: 1.5px dashed var(--strong); border-radius: 12px; text-align: center; color: var(--sub); font-size: 13px; }
@@ -123,12 +130,14 @@
 
 
 @media (max-width: 1199px) {
-  /* Tablet: the same layout, and the whole board scrolls sideways as one. */
+  /* Tablet: the same layout, and the whole board scrolls sideways as one. Each section and each lane
+     still scrolls down on its own, and the lane labels stay at the left edge. */
   :root { --bd-colw: 270px; --bd-sidew: 260px; }
-  .bd-board { overflow: auto; border-radius: 16px; }
-  .bd-board > .bd-sec, .bd-board > .bd-middle { flex-shrink: 0; overflow: visible; min-height: 100%; height: max-content; }
-  .bd-middle { flex: 0 0 auto; }
-  .bd-sec-head { top: 0; }
+  .bd-board { overflow-x: auto; overflow-y: hidden; border-radius: 16px; overscroll-behavior-x: contain; }
+  .bd-board > .bd-sec { flex-shrink: 0; }
+  .bd-middle { flex: 0 0 auto; overflow: visible; }
+  .bd-scroll { overflow: visible; }
+  .bd-lane-labels { position: sticky; left: 0; overflow: hidden; }
 }
 
 @media (max-width: 699px) {

@@ -39,17 +39,26 @@ export const describe = (c: BoardChange) => `${c.personName}'s ${c.kind === 'cal
 
 /**
  * The header band of a card is coloured by the calling's organization, like the property groups
- * of a board game. Organizations take colours in their directory order from a fixed palette; every
- * colour keeps white text above 4.5:1 contrast. With more organizations than colours, they repeat.
+ * of a board game. Organizations take colours in their directory order from a fixed palette; with
+ * more organizations than colours, they repeat. Every colour keeps white text above 4.5:1 contrast.
+ * Red means "on hold" on this board, so the palette has no red, pink, magenta or orange, and
+ * neighbouring colours are far apart in hue so organizations next to each other read differently.
  */
-export const ORG_PALETTE = ['#1d4ed8', '#b42318', '#067647', '#7a2e9e', '#a15c07', '#0e7490', '#c11574', '#475467', '#3f621a', '#5b34b5'] as const;
+export const ORG_PALETTE = [
+  '#1d4ed8', // blue
+  '#067647', // green
+  '#7a2e9e', // purple
+  '#625f00', // gold
+  '#0e7490', // teal
+  '#475467', // slate
+] as const;
 
 export function orgColours(board: Pick<Board, 'organizations'> | null): Map<string, string> {
   const map = new Map<string, string>();
   (board?.organizations ?? []).forEach((o, i) => map.set(o.name, ORG_PALETTE[i % ORG_PALETTE.length]));
   return map;
 }
-export const orgColour = (colours: Map<string, string>, organization: string) => colours.get(organization) ?? ORG_PALETTE[ORG_PALETTE.length - 3];
+export const orgColour = (colours: Map<string, string>, organization: string) => colours.get(organization) ?? ORG_PALETTE[ORG_PALETTE.length - 1];
 
 // ---------- who is responsible ----------
 

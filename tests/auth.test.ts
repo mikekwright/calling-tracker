@@ -10,7 +10,7 @@ import { isoCBOR } from '@simplewebauthn/server/helpers';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db/adapter';
 import { handle } from '@/server/api';
-import { SESSION_COOKIE, authMode, readCookie, sameSecret, sessionCookie } from '@/server/auth';
+import { SESSION_COOKIE, authMode, readCookie, sameSecret, sessionCookie, sessionKey } from '@/server/auth';
 import { authRoutes } from '@/server/passkeys';
 import { freshDb, tinyWard } from './helpers';
 
@@ -43,8 +43,9 @@ async function seedUser(name: string, role: 'admin' | 'editor' | 'viewer', expir
   const id = `u-${randomBytes(6).toString('hex')}`;
   const session = randomBytes(32).toString('base64url');
   await db.query('insert into users (id, name, role) values ($1, $2, $3)', [id, name, role]);
-  await db.query('insert into sessions (id, user_id, expires_at) values ($1, $2, $3)', [session, id, new Date(Date.now() + expiresInMs)]);
-  return { id, session, cookie: { cookie: `${SESSION_COOKIE}=${session}` } };
+  // The table holds the hash of the cookie's value, as startSession writes it.
+  await db.query('insert into sessions (id, user_id, expires_at) values ($1, $2, $3)', [sessionKey(session), id, new Date(Date.now() + expiresInMs)]);
+  return { id, session: sessionKey(session), cookie: { cookie: `${SESSION_COOKIE}=${session}` } };
 }
 
 // ---------- a software passkey ----------
@@ -347,6 +348,10 @@ describe('first-run setup', () => {
     expect((await call('GET', 'auth/state')).data).toEqual({ authMode: 'passkey', hasUsers: false, canSetup: false });
     // With no code configured, an empty or blank code must not count as a match.
     for (const code of ['', ' ', 'undefined']) expect((await call('POST', 'auth/register/options', { name: 'Ada Admin', code })).status).not.toBe(200);
+    // Nothing slows guessing down, so a code short enough to guess is treated as no code at all.
+    vi.stubEnv('SETUP_CODE', 'short-code');
+    expect((await call('GET', 'auth/state')).data).toEqual({ authMode: 'passkey', hasUsers: false, canSetup: false });
+    expect((await call('POST', 'auth/register/options', { name: 'Ada Admin', code: 'short-code' })).status).toBe(403);
   });
 
   it('refuses a wrong code without saying what was wrong with it', async () => {
@@ -426,8 +431,12 @@ describe('first-run setup', () => {
 
     const session = await db.query<{ id: string; expires_at: Date }>('select id, expires_at from sessions');
     expect(session).toHaveLength(1);
-    expect(`${SESSION_COOKIE}=${session[0].id}`).toBe(adaCookie);
-    expect(Buffer.from(session[0].id, 'base64url')).toHaveLength(32);
+    // The cookie carries 32 random bytes; the table holds only their hash, which is no use as a cookie.
+    const value = adaCookie.split('=')[1];
+    expect(Buffer.from(value, 'base64url')).toHaveLength(32);
+    expect(session[0].id).toBe(sessionKey(value));
+    expect(session[0].id).not.toBe(value);
+    expect((await call('GET', 'session', undefined, { cookie: `${SESSION_COOKIE}=${session[0].id}` })).status).toBe(401);
     expect(Math.round((new Date(session[0].expires_at).getTime() - Date.now()) / DAY)).toBe(30);
 
     expect((await call('GET', 'session', undefined, { cookie: adaCookie })).data.user).toMatchObject({ name: 'Ada Admin', role: 'admin' });
@@ -587,10 +596,12 @@ describe('invites', () => {
     expect((await db.query<{ used_at: Date | null }>('select used_at from invites where code = $1', [made.data.code]))[0].used_at).not.toBeNull();
   });
 
-  it('let the person correct their name but never their role', async () => {
-    const made = await invite('V Viewer', 'viewer');
-    const start = await call('POST', 'auth/register/options', { name: 'Vera Viewer', code: made.data.code, role: 'admin' });
-    const done = await call('POST', 'auth/register/verify', { challengeId: start.data.challengeId, response: new Passkey().create(start.data.options), role: 'admin' });
+  it('never let the person choose their own name or role', async () => {
+    // Changes are recorded under the name, so an invited person must not be able to take an admin's.
+    const made = await invite('Vera Viewer', 'viewer');
+    const start = await call('POST', 'auth/register/options', { name: 'Ada Admin', code: made.data.code, role: 'admin' });
+    expect(start.data.options.user).toMatchObject({ name: 'Vera Viewer', displayName: 'Vera Viewer' });
+    const done = await call('POST', 'auth/register/verify', { challengeId: start.data.challengeId, response: new Passkey().create(start.data.options), role: 'admin', name: 'Ada Admin' });
     expect(done.data.user).toMatchObject({ name: 'Vera Viewer', role: 'viewer' });
   });
 
@@ -683,6 +694,29 @@ describe('configuration', () => {
       }
     }
     expect(await count('auth_challenges')).toBe(0);
+  });
+
+  it('refuses a site configuration no passkey could work on', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const wrong = [
+      { RP_ID: 'callings.example.org', ORIGIN: 'http://callings.example.org' }, // not https
+      { RP_ID: 'example.com', ORIGIN: 'https://callings.example.org' }, // another site
+      { RP_ID: 'ngs.example.org', ORIGIN: 'https://callings.example.org' }, // only looks like a parent
+      { RP_ID: 'callings.example.org', ORIGIN: 'https://callings.example.org/app' }, // not an origin
+      { RP_ID: 'callings.example.org', ORIGIN: 'callings.example.org' },
+    ];
+    for (const env of wrong) {
+      vi.stubEnv('RP_ID', env.RP_ID);
+      vi.stubEnv('ORIGIN', env.ORIGIN);
+      const res = await call('POST', 'auth/login/options');
+      expect(res.status, JSON.stringify(env)).toBe(503);
+      expect(res.data.error.code).toBe('NOT_CONFIGURED');
+    }
+    // A parent domain as the RP ID is allowed.
+    vi.stubEnv('RP_ID', 'example.org');
+    vi.stubEnv('ORIGIN', 'https://callings.example.org');
+    expect((await call('POST', 'auth/login/options')).status).toBe(200);
+    await db.query('delete from auth_challenges');
   });
 
   it('binds passkeys to the configured site and marks the cookie Secure over https', async () => {

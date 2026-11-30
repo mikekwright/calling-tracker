@@ -27,7 +27,7 @@ function explain(err: unknown): string {
 }
 
 async function registerPasskey(name: string, code: string) {
-  const { challengeId, options } = await api('POST', 'auth/register/options', { name, code });
+  const { challengeId, options } = await api('POST', 'auth/register/options', name ? { name, code } : { code });
   const response = await startRegistration({ optionsJSON: options });
   await api('POST', 'auth/register/verify', { challengeId, response });
 }
@@ -48,9 +48,8 @@ function Notice({ children, alert }: { children: ReactNode; alert?: boolean }) {
 }
 
 function CodeForm(props: {
-  nameLabel: string;
-  nameHint?: string;
-  nameRequired: boolean;
+  /** Leave out for no name field: an invited person signs in under the name on their invite. */
+  nameLabel?: string;
   codeLabel: string;
   codeHint?: string;
   initialCode?: string;
@@ -68,15 +67,12 @@ function CodeForm(props: {
   };
   return (
     <form className={styles.form} onSubmit={submit}>
-      <div className="field">
-        <label htmlFor={`${id}-name`}>{props.nameLabel}</label>
-        <input id={`${id}-name`} className="input" name="name" value={name} onChange={(e) => setName(e.target.value)} required={props.nameRequired} maxLength={80} autoComplete="name" aria-describedby={props.nameHint ? `${id}-name-hint` : undefined} />
-        {props.nameHint ? (
-          <span className="sub" id={`${id}-name-hint`}>
-            {props.nameHint}
-          </span>
-        ) : null}
-      </div>
+      {props.nameLabel ? (
+        <div className="field">
+          <label htmlFor={`${id}-name`}>{props.nameLabel}</label>
+          <input id={`${id}-name`} className="input" name="name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} autoComplete="name" />
+        </div>
+      ) : null}
       <div className="field">
         <label htmlFor={`${id}-code`}>{props.codeLabel}</label>
         <input
@@ -203,11 +199,11 @@ export function SignIn({ invite }: { invite: string }) {
           <section className={`panel ${styles.section}`} aria-labelledby="setup-title">
             <h2 id="setup-title">Set up this tracker</h2>
             <p className="sub">Nobody has signed in here yet. Enter the setup code from the server&apos;s configuration to create the first admin. Your device will then ask to save a passkey.</p>
-            <CodeForm nameLabel="Your name" nameRequired codeLabel="Setup code" action="Create the first admin" working={busy === 'setup'} disabled={busy !== null || !supported} onSubmit={(name, code) => run('setup', () => registerPasskey(name, code))} />
+            <CodeForm nameLabel="Your name" codeLabel="Setup code" action="Create the first admin" working={busy === 'setup'} disabled={busy !== null || !supported} onSubmit={(name, code) => run('setup', () => registerPasskey(name, code))} />
           </section>
         ) : null}
 
-        {passkeyMode && !state.hasUsers && !state.canSetup ? <Notice>Nobody can sign in yet. Whoever runs this server needs to set a setup code (SETUP_CODE) so the first admin can register.</Notice> : null}
+        {passkeyMode && !state.hasUsers && !state.canSetup ? <Notice>Nobody can sign in yet. Whoever runs this server needs to set a setup code (SETUP_CODE, at least 12 characters) so the first admin can register.</Notice> : null}
 
         {passkeyMode && state.hasUsers ? (
           <section className={`panel ${styles.section}`}>
@@ -225,11 +221,8 @@ export function SignIn({ invite }: { invite: string }) {
               <Icon name="chevron" />
             </summary>
             <div className={styles.section}>
-              <p className="sub">An admin sends you a link or a code. It works once. Your device will ask to save a passkey, and after that you sign in with it.</p>
+              <p className="sub">An admin sends you a link or a code. It works once, and signs you in under the name the admin gave. Your device will ask to save a passkey, and after that you sign in with it.</p>
               <CodeForm
-                nameLabel="Your name (optional)"
-                nameHint="Leave empty to use the name on the invite."
-                nameRequired={false}
                 codeLabel="Invite code"
                 initialCode={invite}
                 action="Create my passkey"

@@ -46,7 +46,7 @@ export async function authenticate(req: Request, db: Db, now = new Date()): Prom
   if (authMode() === 'dev') return DEV_USER;
   const sid = readCookie(req, SESSION_COOKIE);
   if (!sid || sid.length > 200) return null;
-  const rows = await db.query<User>('select u.id, u.name, u.role from sessions s join users u on u.id = s.user_id where s.id = $1 and s.expires_at > $2', [sid, now]);
+  const rows = await db.query<User>('select u.id, u.name, u.role from sessions s join users u on u.id = s.user_id where s.id = $1 and s.expires_at > $2', [sessionKey(sid), now]);
   return rows[0] ?? null;
 }
 
@@ -81,11 +81,30 @@ export interface Site {
 export function site(req: Request): Site {
   const rpID = process.env.RP_ID?.trim() || '';
   const origin = (process.env.ORIGIN?.trim() || '').replace(/\/+$/, '');
-  if (rpID && origin) return { rpID, origin };
-  if (process.env.NODE_ENV === 'production') {
+  const production = process.env.NODE_ENV === 'production';
+  if (production && !(rpID && origin)) {
     throw new RuleError('NOT_CONFIGURED', 'Sign-in is not set up on this server yet. Whoever runs it needs to set RP_ID and ORIGIN.', 503);
   }
-  return { rpID: rpID || 'localhost', origin: origin || new URL(req.url).origin };
+  const found = { rpID: rpID || 'localhost', origin: origin || new URL(req.url).origin };
+  if (!siteIsConsistent(found, production)) {
+    throw new RuleError('NOT_CONFIGURED', 'Sign-in is set up wrongly on this server. ORIGIN must be the site\'s https address (nothing after the host), and RP_ID its host name or a parent of it.', 503);
+  }
+  return found;
+}
+
+/** A passkey only works when the page's host is the RP ID or under it, and a hosted copy must be on https. */
+function siteIsConsistent({ rpID, origin }: Site, production: boolean): boolean {
+  let url: URL;
+  try {
+    url = new URL(origin);
+  } catch {
+    return false;
+  }
+  if (url.origin !== origin) return false;
+  // Browsers allow passkeys over plain http on localhost only, which is how a production build is tried out on a laptop.
+  if (url.protocol !== 'https:' && (url.protocol !== 'http:' || (production && url.hostname !== 'localhost'))) return false;
+  const id = rpID.toLowerCase();
+  return url.hostname === id || url.hostname.endsWith(`.${id}`);
 }
 
 /** Cookies are marked Secure whenever the site is served over https. */
@@ -109,15 +128,21 @@ export async function sweepExpired(db: Db, now: Date): Promise<void> {
   await db.query('delete from auth_challenges where expires_at <= $1', [now]);
 }
 
-/** Starts a session for a user and returns its id, which is the cookie's value. */
+/**
+ * What the sessions table holds for a cookie value: its SHA-256, never the value itself.
+ * Someone who gets to read the table (a backup, a database console) cannot turn a row into a working cookie.
+ */
+export const sessionKey = (cookieValue: string) => createHash('sha256').update(cookieValue, 'utf8').digest('base64url');
+
+/** Starts a session for a user and returns the cookie's value. Only its hash is stored. */
 export async function startSession(db: Db, userId: string, now: Date): Promise<string> {
-  const id = randomToken(32);
-  await db.query('insert into sessions (id, user_id, expires_at, created_at) values ($1, $2, $3, $4)', [id, userId, new Date(now.getTime() + SESSION_SECONDS * 1000), now]);
-  return id;
+  const value = randomToken(32);
+  await db.query('insert into sessions (id, user_id, expires_at, created_at) values ($1, $2, $3, $4)', [sessionKey(value), userId, new Date(now.getTime() + SESSION_SECONDS * 1000), now]);
+  return value;
 }
 
 /** Ends the session named by the request's cookie, if there is one. */
 export async function endSession(db: Db, req: Request): Promise<void> {
   const sid = readCookie(req, SESSION_COOKIE);
-  if (sid && sid.length <= 200) await db.query('delete from sessions where id = $1', [sid]);
+  if (sid && sid.length <= 200) await db.query('delete from sessions where id = $1', [sessionKey(sid)]);
 }

@@ -50,7 +50,12 @@ const cleanName = (name: string) =>
     .slice(0, 80);
 
 const anyUsers = async (db: Db) => (await db.query('select 1 from users limit 1')).length > 0;
-const setupCode = () => process.env.SETUP_CODE?.trim() ?? '';
+/** Nothing slows down guessing, so a setup code too short to resist it does not count as one. */
+export const SETUP_CODE_MIN = 12;
+const setupCode = () => {
+  const code = process.env.SETUP_CODE?.trim() ?? '';
+  return code.length >= SETUP_CODE_MIN ? code : '';
+};
 
 // ---------- challenges ----------
 
@@ -150,7 +155,9 @@ export const authRoutes: Route[] = [
       const input = await c.body(z.object({ name: z.string().max(200).optional(), code: z.string().min(1).max(500) }));
       const grant = await grantFor(c.db, input.code.trim(), c.ctx.now);
       if (!grant) throw badCode();
-      const name = cleanName(input.name ?? '') || cleanName(grant.name);
+      // The first admin names themselves. An invited person gets the name the admin wrote: it is the
+      // name their changes are recorded under, so it is not theirs to choose (or to borrow from someone else).
+      const name = grant.via === 'setup' ? cleanName(input.name ?? '') : cleanName(grant.name);
       if (!name) throw new RuleError('NAME', 'Enter your name.', 400);
       const userId = randomToken(16);
       const options = await generateRegistrationOptions({

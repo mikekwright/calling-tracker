@@ -25,7 +25,7 @@ interface Invite {
 }
 
 const ROLES: { value: Role; word: string; can: string }[] = [
-  { value: 'admin', word: 'Admin', can: 'everything, including who has access, callings and imports' },
+  { value: 'admin', word: 'Admin', can: 'do everything, including who has access, callings and imports' },
   { value: 'editor', word: 'Editor', can: 'move changes along the board and edit people' },
   { value: 'viewer', word: 'Viewer', can: 'look, but not change anything' },
 ];

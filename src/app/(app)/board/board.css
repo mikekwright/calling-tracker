@@ -1,0 +1,131 @@
+/* The board, its card panel and its dialogs. Everything is prefixed bd- and built on the
+   variables in globals.css. Phone < 700px, tablet 700–1199px, desktop >= 1200px. */
+
+/* View toggle */
+.bd-head { gap: 12px; }
+.bd-toggle { display: inline-flex; gap: 2px; padding: 4px; border-radius: 14px; background: var(--col); }
+.bd-toggle button { min-height: var(--tap); padding: 0 16px; border: 0; border-radius: 11px; background: transparent; font-size: 15px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.bd-toggle button[aria-pressed='true'] { background: var(--surface); font-weight: 700; box-shadow: 0 1px 3px rgba(21, 23, 28, 0.16); }
+
+/* Columns */
+.bd-groups { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 12px; margin-bottom: 8px; }
+.bd-groups span { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--sub); white-space: nowrap; }
+.bd-groups span::after { content: ''; flex: 1; height: 1px; background: var(--strong); }
+.bd-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.bd-col { min-width: 0; border-radius: 16px; background: var(--col); }
+.bd-col.start { background: transparent; border: 1px solid var(--strong); }
+.bd-col.over, .bd-section.over { outline: 2px solid var(--ink); outline-offset: 1px; }
+.bd-col-body { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+.bd-col-head { display: flex; flex-direction: column; gap: 4px; padding: 6px 4px 2px; }
+.bd-col-head h2 { font-family: var(--font); font-size: 14px; font-weight: 600; line-height: 1.25; }
+.bd-none { margin: 0; padding: 14px 6px; border: 1.5px dashed var(--strong); border-radius: 12px; text-align: center; color: var(--sub); font-size: 13px; }
+.bd-section { display: flex; flex-direction: column; gap: 8px; min-height: 72px; border-radius: 12px; }
+.bd-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 6px 4px 0; }
+.bd-declined { min-height: 48px; padding: 8px 12px; border: 1.5px dashed var(--strong); border-radius: 12px; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.bd-declined.over { border-color: var(--danger); background: var(--surface); color: var(--danger); }
+
+/* The two starting columns */
+.bd-start { gap: 6px; min-height: var(--tap); font-size: 14px; text-decoration: none; overflow-wrap: anywhere; }
+.bd-start:hover { border-color: var(--ink); }
+.bd-names { display: flex; flex-wrap: wrap; gap: 4px; }
+.bd-pill { padding: 2px 8px; border: 1px solid var(--strong); border-radius: 8px; background: var(--surface); font-size: 12px; font-weight: 600; }
+.bd-more { min-height: var(--tap); padding: 0 6px; display: flex; align-items: center; font-size: 13px; font-weight: 600; color: var(--sub); }
+
+/* Cards */
+.bd-card { padding: 2px 10px 10px; gap: 6px; cursor: pointer; overflow-wrap: anywhere; }
+.bd-card:hover { border-color: var(--strong); }
+.bd-card.selected { padding: 1px 9px 9px; }
+.bd-card.movable { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.bd-card.dragging { opacity: 0.35; }
+.bd-card.ghost { padding-top: 10px; cursor: grabbing; box-shadow: 0 14px 32px rgba(21, 23, 28, 0.28); border-color: var(--ink); }
+.bd-card-head { display: flex; align-items: center; gap: 6px; }
+.bd-card-title { width: 100%; min-height: var(--tap); padding: 4px 0; border: 0; border-radius: 8px; background: none; display: flex; align-items: center; text-align: left; font-size: 15px; font-weight: 600; line-height: 1.25; cursor: pointer; }
+.bd-card.ghost .bd-card-title { min-height: 0; padding: 0; }
+.bd-card-sub { margin-top: -8px; padding-bottom: 4px; }
+.bd-grip { flex-shrink: 0; width: 28px; min-height: var(--tap); margin-right: -6px; padding: 0; border: 0; border-radius: 8px; background: none; display: flex; align-items: center; justify-content: center; cursor: grab; touch-action: none; }
+.bd-chips { display: flex; flex-direction: column; gap: 4px; }
+.bd-chips .chip { display: flex; }
+.bd-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.bd-facts:empty { display: none; }
+.bd-who { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--sub); }
+.bd-wrap { white-space: normal; text-align: center; padding-top: 6px; padding-bottom: 6px; }
+
+/* Card panel */
+.bd-change { padding: 12px; border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; gap: 10px; }
+.bd-stage-row { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; }
+.bd-stage-row .input { flex: 1; min-width: 0; }
+.bd-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.bd-fields .bd-wide { grid-column: 1 / -1; }
+.bd-cancel { align-self: flex-start; margin-left: -10px; padding: 0 10px; }
+.bd-confirm { flex-direction: column; }
+.bd-together { padding: 12px 14px; border-radius: 14px; background: var(--soft); display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.bd-together select.input { flex: 1 1 190px; width: auto; }
+
+/* Dialogs */
+.bd-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px; }
+.bd-fieldset > legend { padding: 0; margin-bottom: 6px; }
+.bd-option { min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.bd-option.on { padding: 0 13px; border: 2px solid var(--ink); }
+.bd-option input, .bd-choice-head input, .bd-choice-body input[type='radio'] { flex-shrink: 0; width: 22px; height: 22px; margin: 0; accent-color: var(--ink); }
+.bd-choice { border: 1px solid var(--line); border-radius: 14px; }
+.bd-choice.on { border: 2px solid var(--ink); margin: -1px; }
+.bd-choice-head { min-height: 56px; padding: 10px 16px; display: flex; align-items: center; gap: 14px; cursor: pointer; }
+.bd-choice-body { padding: 0 16px 14px; display: flex; flex-direction: column; gap: 10px; }
+.bd-effects { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.bd-effects li { display: flex; align-items: flex-start; gap: 8px; }
+.bd-effects svg { flex-shrink: 0; margin-top: 2px; }
+.bd-list { margin: 0; padding: 0; list-style: none; }
+.bd-list li { padding: 8px 0; border-top: 1px solid var(--line); display: flex; gap: 12px; font-size: 14px; }
+.bd-list.plain li { padding: 3px 0; border: 0; }
+.bd-when { flex-shrink: 0; width: 52px; color: var(--sub); font-size: 13px; }
+.bd-inline-form { display: flex; align-items: flex-end; gap: 8px; }
+
+@media (max-width: 1199px) {
+  .bd-groups { display: none; }
+  .bd-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 16px; }
+}
+
+@media (max-width: 699px) {
+  .bd-head { padding-bottom: 10px; }
+  .bd-toggle { flex: 1; }
+  .bd-toggle button { flex: 1; }
+  .bd-propose { display: none; }
+
+  /* One column at a time, chosen from a scrolling row of stage tabs. */
+  .bd-tabs { margin: 0 -16px; padding: 2px 16px 12px; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+  .bd-tabs::-webkit-scrollbar { display: none; }
+  .bd-tabs button { flex-shrink: 0; min-height: var(--tap); padding: 0 14px; border: 1px solid var(--line); border-radius: 22px; background: var(--surface); display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+  .bd-tabs button[aria-selected='true'] { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+  .bd-tabs .count { background: var(--soft); color: var(--ink); }
+  .bd-tabs button[aria-selected='true'] .count { background: var(--surface); }
+  .bd-phone { padding-bottom: 12px; }
+  .bd-phone .bd-col, .bd-phone .bd-col.start { background: transparent; border: 0; border-radius: 0; }
+  .bd-phone .bd-col-body { padding: 0; gap: 10px; }
+  .bd-phone .bd-section-head { padding: 2px 0 0; }
+  .bd-phone .bd-start { padding: 12px 14px; border-radius: 16px; font-size: 15px; }
+
+  .bd-card.phone { padding: 8px 14px 14px; gap: 10px; border-radius: 16px; }
+  .bd-card.phone.selected { padding: 7px 13px 13px; }
+  .bd-card.phone .bd-card-head { gap: 10px; }
+  .bd-card.phone .bd-card-title { font-size: 17px; }
+  .bd-card.phone .bd-card-sub { margin-top: -6px; }
+  .bd-card.phone .bd-grip { width: var(--tap); margin-right: -12px; }
+  .bd-card.phone .bd-chips { gap: 8px; }
+  .bd-card.phone.ghost { padding-top: 12px; }
+  .bd-chip-row { display: flex; align-items: center; gap: 10px; font-size: 15px; }
+  .bd-chip-row .chip { flex-shrink: 0; min-width: 88px; }
+  .bd-card-actions { display: flex; align-items: stretch; gap: 8px; }
+
+  /* While a card is dragged, every stage is a target at the bottom of the screen. */
+  .bd-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); background: var(--ink); color: var(--surface); display: flex; flex-direction: column; gap: 8px; visibility: hidden; pointer-events: none; }
+  .bd-dock.on { visibility: visible; }
+  .bd-dock .label { color: inherit; opacity: 0.75; }
+  .bd-dock-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .bd-dock-target { min-height: 56px; padding: 4px; border: 1.5px solid transparent; border-radius: 12px; background: rgba(255, 255, 255, 0.14); display: flex; align-items: center; justify-content: center; text-align: center; font-size: 13px; font-weight: 600; }
+  .bd-dock-target.here { opacity: 0.45; }
+  .bd-dock-target.declined { background: transparent; border-style: dashed; border-color: rgba(255, 255, 255, 0.6); }
+  .bd-dock-target.over { background: var(--surface); color: var(--ink); opacity: 1; }
+
+  .bd-fields { grid-template-columns: 1fr; }
+  .bd-inline-form { flex-direction: column; align-items: stretch; }
+}

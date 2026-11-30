@@ -1,4 +1,5 @@
-import { openPglite, type Db } from '@/db/adapter';
+import { randomBytes } from 'node:crypto';
+import { openPg, openPglite, type Db } from '@/db/adapter';
 import { migrate } from '@/db/migrations';
 import { addCalling, addLeader, addOrganization, addPerson, setAssignment } from '@/domain/directory';
 import type { Ctx } from '@/domain/types';
@@ -6,8 +7,25 @@ import type { Ctx } from '@/domain/types';
 export const NOW = new Date('2026-12-01T12:00:00Z');
 const DAY = 24 * 60 * 60 * 1000;
 
+/**
+ * An empty database. In-process by default. With TEST_DATABASE_URL set, a new
+ * schema in that real Postgres instead, so the same tests run on both backends:
+ *   TEST_DATABASE_URL=postgres://user@localhost:5432/dbname npm test
+ */
+export async function emptyDb(): Promise<Db> {
+  const url = process.env.TEST_DATABASE_URL;
+  if (!url) return openPglite();
+  const schema = `t_${randomBytes(6).toString('hex')}`;
+  const admin = await openPg(url);
+  await admin.query(`create schema ${schema}`);
+  await admin.close();
+  const scoped = new URL(url);
+  scoped.searchParams.set('options', `-c search_path=${schema}`);
+  return openPg(scoped.toString());
+}
+
 export async function freshDb(): Promise<Db> {
-  const db = await openPglite();
+  const db = await emptyDb();
   await migrate(db);
   return db;
 }

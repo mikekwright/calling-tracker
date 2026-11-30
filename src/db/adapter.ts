@@ -3,6 +3,8 @@
 //   - `pg` against a real server when DATABASE_URL is set (local Postgres, Supabase)
 //   - PGlite, an in-process Postgres, otherwise (tests and zero-setup local runs)
 
+import { pgConnection } from './connection';
+
 export type Row = Record<string, any>;
 
 export interface Db {
@@ -16,7 +18,8 @@ export interface Db {
 export async function openPg(connectionString: string): Promise<Db> {
   const { default: pg } = await import('pg');
   // Serverless hosts open many short-lived instances; keep each one's pool small.
-  const pool = new pg.Pool({ connectionString, max: Number(process.env.PG_POOL_MAX ?? 5) });
+  // Throws rather than connect to another machine unencrypted in production.
+  const pool = new pg.Pool({ ...pgConnection(connectionString), max: Number(process.env.PG_POOL_MAX ?? 5) });
   const wrap = (runner: { query: (sql: string, params?: unknown[]) => Promise<{ rows: Row[] }> }, inTx: boolean): Db => ({
     kind: 'pg',
     async query<T>(sql: string, params: unknown[] = []) {

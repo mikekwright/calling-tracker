@@ -115,7 +115,8 @@ export async function getBoard(ctx: Ctx) {
       else replacedBy = changes.filter((x) => x.kind === 'call' && x.status === 'active' && x.calling_id === c.calling_id).map((x) => personById.get(x.person_id)?.name)[0] ?? null;
     }
     const needsAssignee = c.status === 'active' && ((c.stage === 'schedule' && !c.schedule_leader_id) || (c.stage === 'record' && !c.record_leader_id) || (c.stage === 'set_apart' && !c.set_apart_leader_id));
-    const next = c.status === 'active' ? nextStage(c) : null;
+    // A change on hold has no next step until it is taken off hold.
+    const next = c.status === 'active' && !c.on_hold ? nextStage(c) : null;
     return {
       id: c.id,
       kind: c.kind,
@@ -128,7 +129,9 @@ export async function getBoard(ctx: Ctx) {
       stage: c.stage,
       status: c.status,
       response: c.response,
-      holdNote: c.hold_note,
+      onHold: !!c.on_hold,
+      /** the current hold note; empty when the change is not on hold */
+      holdNote: c.on_hold ? c.hold_note : '',
       scheduleLeader: leader(c.schedule_leader_id),
       recordLeader: leader(c.record_leader_id),
       setApartLeader: leader(c.set_apart_leader_id),

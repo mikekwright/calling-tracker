@@ -180,7 +180,11 @@ describe('sample data', () => {
     // Three of these opened by themselves when a one-person calling's holder started being released.
     expect(board.openings.map((o) => o.title).sort()).toEqual(['Building Representative', 'Nursery Leader', 'Primary Teacher', 'Sunday School First Counselor', 'Sunday School Teacher', 'Ward Choir Director', 'Ward Organist']);
     const emily = board.changes.filter((c) => c.personId === 'emily-carter');
-    expect(emily.map((c) => `${c.kind}:${c.stage}:${c.response ?? ''}`).sort()).toEqual(['call:hold:thinking', 'release:ready:']);
+    expect(emily.map((c) => `${c.kind}:${c.stage}:${c.response ?? ''}:${c.onHold}`).sort()).toEqual(['call:schedule:thinking:true', 'release:ready::false']);
+    // A call and a release on hold, each with its note.
+    const held = board.changes.filter((c) => c.onHold);
+    expect(held.map((c) => `${c.kind}:${c.personName}:${c.stage}`).sort()).toEqual(['call:Emily Carter:schedule', 'release:Rachel Pratt:ready']);
+    expect(held.every((c) => c.holdNote)).toBe(true);
     expect(board.peopleWithoutCalling.map((p) => p.name)).toContain('Nora Whitlock');
   });
 });

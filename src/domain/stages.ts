@@ -4,11 +4,11 @@ import { STAGE_NAMES, type Stage } from './types';
 
 export const nextStageName = (s: Stage) => STAGE_NAMES[s];
 
-/** The board's columns, in order. The Response column holds two stages. */
+/** The board's columns, in order. */
 export const COLUMNS: { id: string; name: string; stages: Stage[]; needs?: 'calling' | 'recording' }[] = [
   { id: 'pray', name: 'Pray to confirm', stages: ['pray'] },
   { id: 'schedule', name: 'Schedule appointment', stages: ['schedule'], needs: 'calling' },
-  { id: 'response', name: 'Response', stages: ['ready', 'hold'] },
+  { id: 'response', name: 'Response', stages: ['ready'] },
   { id: 'record', name: 'Ready to record', stages: ['record'], needs: 'recording' },
   { id: 'set_apart', name: 'Ready to set apart', stages: ['set_apart'], needs: 'calling' },
   { id: 'complete', name: 'Complete', stages: ['complete'] },

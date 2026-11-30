@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db/adapter';
 import { getArchive, getBoard, getPersonRecord } from '@/domain/board';
 import { endAssignment, setAssignment } from '@/domain/directory';
-import { advance, cancelChange, leaveVacant, moveChanges, openCalling, propose, recordResponse, releaseOnly, restoreOpening, selectProposal, updateChange } from '@/domain/workflow';
+import { advance, cancelChange, leaveVacant, moveChanges, openCalling, propose, putOnHold, recordResponse, releaseOnly, restoreOpening, selectProposal, takeOffHold, updateChange } from '@/domain/workflow';
 import type { Ctx } from '@/domain/types';
 import { ctxOf, expectRule, freshDb, tinyWard } from './helpers';
 
@@ -152,9 +152,10 @@ describe('moving through the stages', () => {
     const s = await select('dot', 'organist');
     await moveChanges(ctx, { changeIds: s.own, stage: 'schedule', leaderId: 'bishop' });
     await recordResponse(ctx, { changeIds: s.own, outcome: 'thinking', note: 'Asked for a week' });
-    expect((await stageOf(s.call)).stage).toBe('hold');
+    expect((await stageOf(s.call)).stage).toBe('schedule');
+    await takeOffHold(ctx, { changeIds: s.own, note: 'Called back' });
     await expectRule(moveChanges(ctx, { changeIds: s.own, stage: 'ready' }), 'THINKING');
-    await expectRule(moveChanges(ctx, { changeIds: s.own, stage: 'record', leaderId: 'clerk' }), 'NOT_READY');
+    await expectRule(advance(ctx, { changeIds: s.own }), 'NEEDS_RESPONSE');
     await recordResponse(ctx, { changeIds: s.own, outcome: 'accepted' });
     expect((await stageOf(s.call)).stage).toBe('ready');
   });
@@ -204,12 +205,11 @@ describe('split and combine', () => {
     const s = await select('ann', 'organist', [a.annTeacher]);
     const release = s.own.find((id) => id !== s.call)!;
     await moveChanges(ctx, { changeIds: s.own, stage: 'schedule', leaderId: 'bishop' });
-    await recordResponse(ctx, { changeIds: [s.call], outcome: 'thinking' });
     await moveChanges(ctx, { changeIds: [release], stage: 'ready' });
     const stages = () => getBoard(ctx).then((b) => b.changes.filter((c) => c.personId === 'ann').map((c) => c.stage).sort());
-    expect(await stages()).toEqual(['hold', 'ready']);
-    await moveChanges(ctx, { changeIds: [release], stage: 'hold' });
-    expect(await stages()).toEqual(['hold', 'hold']);
+    expect(await stages()).toEqual(['ready', 'schedule']);
+    await moveChanges(ctx, { changeIds: [release], stage: 'schedule' });
+    expect(await stages()).toEqual(['schedule', 'schedule']);
   });
 });
 

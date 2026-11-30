@@ -7,21 +7,19 @@ export interface Ctx {
   now: Date;
 }
 
-export const STAGES = ['pray', 'schedule', 'hold', 'ready', 'record', 'set_apart', 'complete'] as const;
+export const STAGES = ['pray', 'schedule', 'ready', 'record', 'set_apart', 'complete'] as const;
 export type Stage = (typeof STAGES)[number];
 
 export const STAGE_NAMES: Record<Stage, string> = {
   pray: 'Pray to confirm',
   schedule: 'Schedule appointment',
-  hold: 'Hold',
   ready: 'Ready to announce',
   record: 'Ready to record',
   set_apart: 'Ready to set apart',
   complete: 'Complete',
 };
 
-/** Hold and Ready to announce are two halves of the same step, so they share a rank. */
-export const STAGE_RANK: Record<Stage, number> = { pray: 0, schedule: 1, hold: 2, ready: 2, record: 3, set_apart: 4, complete: 5 };
+export const STAGE_RANK: Record<Stage, number> = { pray: 0, schedule: 1, ready: 2, record: 3, set_apart: 4, complete: 5 };
 
 /** Completed changes stay on the board this many days, then only in the archive. */
 export const COMPLETE_DAYS = 7;
@@ -42,6 +40,9 @@ export interface ChangeRow {
   stage: Stage;
   status: 'active' | 'declined' | 'cancelled' | 'done';
   response: 'accepted' | 'thinking' | null;
+  /** On hold is not a stage: the change keeps its stage and cannot be changed until taken off hold. */
+  on_hold: boolean;
+  /** Why it is on hold. Empty when it is not. */
   hold_note: string;
   schedule_leader_id: string | null;
   record_leader_id: string | null;

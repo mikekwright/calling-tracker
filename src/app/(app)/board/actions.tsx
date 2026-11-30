@@ -34,7 +34,8 @@ const noop = () => {};
 const ActionsContext = createContext<Actions>({ panel: null, openPanel: noop, closePanel: noop, dialogOpen: false, move: async () => {}, advance: async () => {}, respond: noop, openRecord: noop });
 export const useActions = () => useContext(ActionsContext);
 
-const RESPONSE_STAGES: Stage[] = ['schedule', 'hold', 'ready'];
+const RESPONSE_STAGES: Stage[] = ['schedule', 'ready'];
+const heldMessage = (c: BoardChange) => `${c.personName}'s ${c.kind === 'call' ? 'call as' : 'release as'} ${c.callingTitle} is on hold. Take it off hold first.`;
 
 export function BoardActions({ children }: { children: ReactNode }) {
   const { board, act } = useBoard();
@@ -95,7 +96,13 @@ export function BoardActions({ children }: { children: ReactNode }) {
 
   const respond = useCallback(
     (changes: BoardChange[], preset?: ResponsePreset, card?: CardData) => {
-      let list = changes.filter((c) => c.status === 'active');
+      const active = changes.filter((c) => c.status === 'active');
+      let list = active.filter((c) => !c.onHold);
+      const held = active.find((c) => c.onHold);
+      if (!list.length && held) {
+        toast.fail(new Error(heldMessage(held)));
+        return;
+      }
       const early = list.find((c) => !RESPONSE_STAGES.includes(c.stage));
       if (!list.length || early) {
         toast.fail(new Error(early ? `${early.personName} is in ${stageName(early.stage)}. A response is recorded after the appointment.` : 'That is no longer on the board.'));
@@ -125,8 +132,9 @@ export function BoardActions({ children }: { children: ReactNode }) {
     async (changes: BoardChange[], stage: Stage) => {
       const moving = changes.filter((c) => c.stage !== stage);
       // A call leaves Schedule appointment by recording how the visit went.
-      if ((stage === 'ready' || stage === 'hold') && moving.some((c) => c.kind === 'call' && c.stage === 'schedule' && !c.response)) {
-        respond(moving.filter((c) => c.stage === 'schedule'), stage === 'ready' ? 'accepted' : 'hold');
+      // A change on hold goes to the server as it is, which says why it cannot move.
+      if (stage === 'ready' && !moving.some((c) => c.onHold) && moving.some((c) => c.kind === 'call' && c.stage === 'schedule' && !c.response)) {
+        respond(moving.filter((c) => c.stage === 'schedule'), 'accepted');
         return;
       }
       await send(moving, stage);

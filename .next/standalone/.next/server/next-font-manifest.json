@@ -1,0 +1,13 @@
+{
+  "app": {
+    "[project]/src/app/(app)/archive/page": [],
+    "[project]/src/app/(app)/board/page": [],
+    "[project]/src/app/(app)/directory/page": [],
+    "[project]/src/app/(app)/start/page": [],
+    "[project]/src/app/_not-found/page": [],
+    "[project]/src/app/page": []
+  },
+  "appUsingSizeAdjust": false,
+  "pages": {},
+  "pagesUsingSizeAdjust": false
+}

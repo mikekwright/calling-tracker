@@ -1,0 +1,10 @@
+{
+  "/(app)/archive/page": "/archive",
+  "/(app)/board/page": "/board",
+  "/(app)/directory/page": "/directory",
+  "/(app)/start/page": "/start",
+  "/_global-error/page": "/_global-error",
+  "/_not-found/page": "/_not-found",
+  "/api/[...path]/route": "/api/[...path]",
+  "/page": "/"
+}

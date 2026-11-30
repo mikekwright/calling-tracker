@@ -156,20 +156,107 @@ create table events (
 );
 `,
   },
+  {
+    // Hosts such as Supabase put an auto-generated REST API (the "Data API") in
+    // front of the database and, by default, give its roles access to every new
+    // table in the schema. The app never uses that API, so its tables are closed
+    // to it: row level security with no policies (the owner, which is the role
+    // the app connects as, is not subject to it), and no privileges for the Data
+    // API roles where they exist. On plain Postgres and in the in-process
+    // database those roles do not exist and only the first part does anything.
+    //
+    // A table added by a later migration must be added to a block like this one
+    // in that migration; tests/db-hardening.test.ts fails if one is missed.
+    id: '002_close_tables_to_data_api',
+    sql: `
+do $lockdown$
+declare
+  tables text[] := array[
+    'schema_migrations', 'users', 'credentials', 'sessions', 'invites', 'auth_challenges',
+    'organizations', 'callings', 'people', 'leaders', 'assignments', 'openings',
+    'proposals', 'changes', 'person_notes', 'events'
+  ];
+  tbl text;
+  rol text;
+begin
+  foreach tbl in array tables loop
+    execute format('alter table %I.%I enable row level security', current_schema(), tbl);
+  end loop;
+  foreach rol in array array['anon', 'authenticated', 'service_role'] loop
+    if exists (select 1 from pg_roles where rolname = rol) then
+      foreach tbl in array tables loop
+        execute format('revoke all on table %I.%I from %I', current_schema(), tbl, rol);
+      end loop;
+      execute format('revoke all on sequence %I.events_id_seq from %I', current_schema(), rol);
+      -- and for tables this role creates in this schema from now on
+      execute format('alter default privileges in schema %I revoke all on tables from %I', current_schema(), rol);
+      execute format('alter default privileges in schema %I revoke all on sequences from %I', current_schema(), rol);
+    end if;
+  end loop;
+end
+$lockdown$;
+`,
+  },
 ];
 
-export async function migrate(db: Db): Promise<string[]> {
-  await db.query('create table if not exists schema_migrations (id text primary key, applied_at timestamptz not null default now())');
+/**
+ * Splits a migration into statements at each semicolon that ends a line, so both
+ * backends accept them through the same call. Semicolons inside a dollar-quoted
+ * body (`do $$ … $$`, `$name$ … $name$`) do not split.
+ */
+export function splitStatements(sql: string): string[] {
+  const out: string[] = [];
+  const token = /\$(?:[A-Za-z_]\w*)?\$|;\s*\n/g;
+  let start = 0;
+  let quote: string | null = null;
+  for (let m = token.exec(sql); m; m = token.exec(sql)) {
+    if (m[0][0] === '$') {
+      if (quote === null) quote = m[0];
+      else if (quote === m[0]) quote = null;
+    } else if (quote === null) {
+      out.push(sql.slice(start, m.index));
+      start = token.lastIndex;
+    }
+  }
+  out.push(sql.slice(start));
+  return out.map((s) => s.trim()).filter(Boolean);
+}
+
+// Any constant will do; it only has to be the same in every copy of the app.
+const MIGRATION_LOCK = 2718281828;
+
+async function pending(db: Db) {
   const done = new Set((await db.query<{ id: string }>('select id from schema_migrations')).map((r) => r.id));
+  return MIGRATIONS.filter((m) => !done.has(m.id));
+}
+
+/**
+ * Applies migrations that have not run yet and returns the ids this call applied.
+ *
+ * Several copies of the app can start at the same moment (serverless hosts do
+ * this). Each migration runs in a transaction that first takes an advisory lock,
+ * so the copies queue up, and each looks again at what is left once it holds the
+ * lock. The lock is transaction-level: it is released at commit or rollback and
+ * needs no session state, so it works through a transaction-mode pooler.
+ */
+export async function migrate(db: Db): Promise<string[]> {
+  // The usual start: everything is applied already. No lock, no writes.
+  const [{ present }] = await db.query<{ present: boolean }>("select to_regclass('schema_migrations') is not null as present");
+  if (present && (await pending(db)).length === 0) return [];
+
   const applied: string[] = [];
-  for (const m of MIGRATIONS) {
-    if (done.has(m.id)) continue;
-    await db.tx(async (t) => {
-      // Statements are split so both backends accept them through the same call.
-      for (const stmt of m.sql.split(/;\s*\n/).map((s) => s.trim()).filter(Boolean)) await t.query(stmt);
-      await t.query('insert into schema_migrations (id) values ($1)', [m.id]);
+  for (;;) {
+    const id = await db.tx(async (t) => {
+      await t.query(`select pg_advisory_xact_lock(${MIGRATION_LOCK})`);
+      await t.query('create table if not exists schema_migrations (id text primary key, applied_at timestamptz not null default now())');
+      const next = (await pending(t))[0];
+      if (!next) return null;
+      for (const stmt of splitStatements(next.sql)) await t.query(stmt);
+      await t.query('insert into schema_migrations (id) values ($1)', [next.id]);
+      return next.id;
     });
-    applied.push(m.id);
+    if (id === null) break;
+    applied.push(id);
   }
   return applied;
 }

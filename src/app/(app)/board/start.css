@@ -48,3 +48,17 @@
   .bd-phone .st-card { padding: 12px 14px; }
   .st-name-text { font-size: 15px; }
 }
+
+/* Members in need: a person with Hide beside the name, and a picker to propose them. */
+.st-member { gap: 8px; cursor: default; }
+.st-member:hover { border-color: var(--line); }
+.st-member-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.st-member-head .st-card-head { min-width: 0; overflow-wrap: anywhere; padding-top: 2px; }
+.st-hide { flex-shrink: 0; }
+
+/* Create release: at the right end of the filter bar. */
+.fb-action { margin-left: auto; align-self: flex-end; }
+.fb-phone-row .fb-action { margin-left: auto; }
+.cr-chosen { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--tap); padding: 4px 4px 4px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.cr-chosen strong { overflow-wrap: anywhere; }
+.cr-choice input:disabled + .st-name-text { color: var(--sub); }

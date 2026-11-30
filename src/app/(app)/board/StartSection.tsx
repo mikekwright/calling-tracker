@@ -5,12 +5,13 @@
 // warning when that person started a calling less than a year ago), Dismiss, and Start, which moves
 // the one chosen person to Pray to confirm. Add calling picks a calling from the Callings list;
 // callings themselves are only made in Directory → Callings.
-// Members in need lists the people without a calling.
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+// Members in need lists the people without a calling who are neither hidden nor proposed, each with
+// a picker to propose them for a calling and Hide (with a required note).
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api, useBoard, type Board, type BoardOpening } from '../../ui/api';
-import { Badge, Dialog, Icon, SeatMark } from '../../ui/components';
+import { Badge, Dialog, Icon } from '../../ui/components';
 import { Picker, type PickerOption } from './Picker';
-import { addCallingOptions, nameOptions, orderOpenings, recentCallings, recentWarning, releaseLine, startBlock, type OpeningProposal } from './start';
+import { addCallingOptions, memberCallingOptions, nameOptions, orderOpenings, recentCallings, recentWarning, releaseLine, startBlock, type OpeningProposal } from './start';
 import './start.css';
 
 /** What the start section shows: the board's lists after the filters. */
@@ -106,7 +107,7 @@ export function StartSection({ board, shownLists, limit, loading, readOnly, phon
               <ProposalList board={board} lists={lists} limit={limit} loading={waiting} readOnly={readOnly} added={added} onShown={() => setAdded(null)} />
             </>
           ) : (
-            <MembersList board={board} lists={lists} limit={limit} loading={waiting} />
+            <MembersList board={board} lists={lists} limit={limit} loading={waiting} readOnly={readOnly} />
           )}
         </div>
       </div>
@@ -154,34 +155,115 @@ function ProposalList({ board, lists, limit, loading, readOnly, added, onShown }
   );
 }
 
-/** The people without a calling. WD-CALL-41 adds a calling picker and Hide to each. */
-function MembersList({ board, lists, limit, loading }: { board: Board | null; lists: StartLists | null; limit: number; loading: boolean }) {
+/**
+ * Members in need: the people without a calling who are neither hidden nor proposed. Each has a
+ * picker of the callings they can be proposed for (those in Proposals and the dismissed ones) and
+ * Hide, which asks why. Once proposed, a person leaves this list and shows on that proposal card.
+ */
+function MembersList({ board, lists, limit, loading, readOnly }: { board: Board | null; lists: StartLists | null; limit: number; loading: boolean; readOnly: boolean }) {
   const [all, setAll] = useState(false);
   if (loading || !board) return <p className="bd-none">Loading…</p>;
   const people = lists?.peopleWithoutCalling ?? [];
-  if (!people.length) return <p className="bd-none">{board.peopleWithoutCalling.length ? NOTHING_MATCHES : 'Everyone has a calling or a call in progress'}</p>;
+  if (!people.length) return <p className="bd-none">{board.peopleWithoutCalling.length ? NOTHING_MATCHES : 'Everyone has a calling, a call in progress or a proposal'}</p>;
   const shown = all ? Infinity : limit;
   return (
     <section aria-label="Members in need" className="bd-start-list">
       {people.slice(0, shown).map((p) => (
-        <div key={p.id} className="card bd-start st-member">
-          <strong>{p.name}</strong>
-          {p.notes ? <span className="sub">{p.notes}</span> : null}
-          {p.proposals.length ? (
-            <span className="bd-names">
-              {p.proposals.map((pr: { proposalId: string; title: string; seat: 'open' | 'filled' | 'shared' }) => (
-                <SeatMark key={pr.proposalId} seat={pr.seat}>
-                  {pr.title}
-                </SeatMark>
-              ))}
-            </span>
-          ) : (
-            <span className="sub">Nothing proposed</span>
-          )}
-        </div>
+        <MemberCard key={p.id} board={board} person={p} readOnly={readOnly} />
       ))}
       <MoreButton more={Math.max(0, people.length - shown)} all={all} total={people.length} limit={limit} onToggle={() => setAll(!all)} />
     </section>
+  );
+}
+
+type NeedPerson = Board['peopleWithoutCalling'][number];
+
+function MemberCard({ board, person: p, readOnly }: { board: Board; person: NeedPerson; readOnly: boolean }) {
+  const { act } = useBoard();
+  const [busy, setBusy] = useState(false);
+  const [hiding, setHiding] = useState(false);
+  const options = useMemo(() => memberCallingOptions(board, p.id), [board, p.id]);
+  const headId = useId();
+
+  const propose = async (option: PickerOption) => {
+    const chosen = options.find((o) => o.id === option.id);
+    if (!chosen || busy) return;
+    const callings = board.people.find((x) => x.id === p.id)?.callings ?? [];
+    const warning = recentWarning(p.name, callings, board.today);
+    setBusy(true);
+    await act(async () => {
+      // A dismissed calling comes back into Proposals first, so the proposal lands on its card.
+      if (chosen.dismissedOpeningId) await api('POST', `openings/${chosen.dismissedOpeningId}/restore`);
+      return api('POST', 'proposals', { personId: p.id, callingId: chosen.callingId });
+    }, `${p.name} was proposed for ${chosen.label}${chosen.dismissedOpeningId ? `, which is back in Proposals` : ''}.${warning ? ` Note: ${warning}` : ''}`);
+    setBusy(false);
+  };
+
+  return (
+    <article className="card bd-start st-member" aria-labelledby={headId}>
+      <div className="st-member-head">
+        <div className="st-card-head">
+          <strong id={headId}>{p.name}</strong>
+          {p.notes ? <span className="sub">{p.notes}</span> : null}
+        </div>
+        {readOnly ? null : (
+          <button type="button" className="btn st-hide" disabled={busy} onClick={() => setHiding(true)}>
+            Hide<span className="visually-hidden"> {p.name}</span>
+          </button>
+        )}
+      </div>
+      {readOnly ? null : <Picker label={`Propose ${p.name} for a calling`} labelHidden placeholder="Propose for a calling" options={options} onPick={propose} disabled={busy} empty="No callings in Proposals or dismissed" />}
+      {hiding ? <HideMemberDialog person={p} onClose={() => setHiding(false)} /> : null}
+    </article>
+  );
+}
+
+/** Hide a person from Members in need. A note saying why is required; Directory → People shows them again. */
+function HideMemberDialog({ person, onClose }: { person: NeedPerson; onClose: () => void }) {
+  const { act } = useBoard();
+  const [why, setWhy] = useState('');
+  const [busy, setBusy] = useState(false);
+  const fieldId = useId();
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => fieldRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!why.trim() || busy) return;
+    setBusy(true);
+    const ok = await act(() => api('POST', `people/${encodeURIComponent(person.id)}/hide`, { note: why.trim() }), `${person.name} is hidden from Members in need. Show them again in Directory → People.`);
+    setBusy(false);
+    if (ok) onClose();
+  };
+  return (
+    <Dialog
+      title={`Hide ${person.name}?`}
+      onClose={onClose}
+      width={520}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" form={`${fieldId}-form`} className="btn primary" disabled={busy || !why.trim()}>
+            Hide
+          </button>
+        </>
+      }
+    >
+      <form id={`${fieldId}-form`} className="stack" style={{ gap: 12 }} onSubmit={submit}>
+        <p className="sub">{person.name} stops being listed in Members in need until someone shows them again in Directory → People. They can still be proposed from a proposal card.</p>
+        <div className="field">
+          <label htmlFor={fieldId}>Why?</label>
+          <textarea id={fieldId} ref={fieldRef} className="input" value={why} onChange={(e) => setWhy(e.target.value)} maxLength={1000} required aria-describedby={`${fieldId}-help`} />
+          <span id={`${fieldId}-help`} className="sub">
+            Required. Kept in {person.name}’s history.
+          </span>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 

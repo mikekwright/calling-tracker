@@ -41,15 +41,28 @@ async function requireLeader(db: Db, id: string | null | undefined, group: Leade
   return l.id;
 }
 
-/** A one-person calling being vacated needs someone, so it shows up in Open callings straight away. */
+/**
+ * A one-person (distinct) calling being released needs someone, so it goes into Proposals straight
+ * away, unless someone is already on the way: it is in Proposals already, or a call to it is on the
+ * board. A calling that was dismissed comes back rather than being added twice. A shared calling
+ * is not added: releasing one of several teachers does not by itself mean another is needed.
+ */
 async function ensureOpeningForVacatedCalling(ctx: Ctx, callingId: string) {
   const calling = await one(ctx, 'select * from callings where id = $1', [callingId], 'That calling');
-  if (calling.multiple) return;
-  const existing = await ctx.db.query("select id from openings where calling_id = $1 and status in ('open', 'in_progress')", [callingId]);
+  if (calling.multiple || !calling.active) return;
+  const existing = await ctx.db.query("select id from openings where calling_id = $1 and status = 'open'", [callingId]);
   if (existing[0]) return;
   const incoming = await ctx.db.query("select id from changes where calling_id = $1 and kind = 'call' and status = 'active'", [callingId]);
   if (incoming[0]) return;
-  await ctx.db.query("insert into openings (id, calling_id, status, source, created_at, updated_at) values ($1, $2, 'open', 'release', $3, $3)", [newId(), callingId, ctx.now]);
+  const dismissed = (await ctx.db.query<{ id: string }>("select id from openings where calling_id = $1 and status = 'vacant' order by updated_at desc limit 1", [callingId]))[0];
+  if (dismissed) {
+    await ctx.db.query("update openings set status = 'open', updated_at = $2 where id = $1", [dismissed.id, ctx.now]);
+    await log(ctx, 'opening.restore', `Brought ${calling.title} back to Proposals because of a release`, { callingId, openingId: dismissed.id });
+    return;
+  }
+  const id = newId();
+  await ctx.db.query("insert into openings (id, calling_id, status, source, created_at, updated_at) values ($1, $2, 'open', 'release', $3, $3)", [id, callingId, ctx.now]);
+  await log(ctx, 'opening.open', `Added ${calling.title} to Proposals because of a release`, { callingId, openingId: id });
 }
 
 async function createRelease(ctx: Ctx, assignmentId: string, groupId: string, openVacancy: boolean) {

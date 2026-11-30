@@ -154,10 +154,9 @@ describe('filtering the board', () => {
   it('narrows the start section by calling', () => {
     const shown = filterBoard(board, f({ calling: 'primary-teacher' }));
     expect(shown.openings.map((o) => o.callingId)).toEqual(['primary-teacher']);
-    // People proposed for it: Ana and Hannah are candidates for Primary Teacher.
-    const names = shown.peopleWithoutCalling.map((p) => p.name);
-    for (const p of shown.peopleWithoutCalling) expect(p.proposals.some((pr: { callingId: string }) => pr.callingId === 'primary-teacher')).toBe(true);
-    expect(names.length).toBeLessThan(board.peopleWithoutCalling.length);
+    // Members in need are proposed for nothing (Ana and Hannah are on the Primary Teacher card instead).
+    expect(board.peopleWithoutCalling.length).toBeGreaterThan(0);
+    expect(shown.peopleWithoutCalling).toEqual([]);
   });
 
   it('narrows the start section by person', () => {

@@ -66,7 +66,8 @@ export async function getBoard(ctx: Ctx) {
     const l = id ? leaderById.get(id) : undefined;
     return l ? { id: l.id as string, name: l.name as string } : null;
   };
-  const proposalsByPerson = new Map<string, any[]>();
+  /** People with an open proposal (status proposed) on any calling in Proposals. */
+  const proposed = new Set<string>();
 
   const openingList = openings.map((o) => {
     const calling = callingById.get(o.calling_id);
@@ -84,10 +85,7 @@ export async function getBoard(ctx: Ctx) {
         /** What this person serves in now, with when each started, for the recent-calling warning. */
         callingsNow: (callingsOf.get(p.person_id) ?? []).map((c) => ({ assignmentId: c.assignmentId, callingId: c.callingId, title: c.title, since: c.since, releasing: c.releasing })),
       }));
-    for (const p of list) {
-      if (p.status !== 'proposed') continue;
-      proposalsByPerson.set(p.personId, [...(proposalsByPerson.get(p.personId) ?? []), { proposalId: p.id, openingId: o.id, callingId: o.calling_id, title: calling?.title, seat: seatOf(o.calling_id) }]);
-    }
+    for (const p of list) if (p.status === 'proposed') proposed.add(p.personId);
     return {
       id: o.id as string,
       callingId: o.calling_id as string,
@@ -107,9 +105,11 @@ export async function getBoard(ctx: Ctx) {
   });
 
   const beingCalled = new Set(changes.filter((c) => c.kind === 'call' && c.status === 'active').map((c) => c.person_id));
+  // Members in need: active people with no calling, no call on the board, not hidden, and not
+  // proposed for anything (someone proposed is shown on that proposal card instead).
   const peopleWithoutCalling = d.people
-    .filter((p) => p.active && !p.hidden_from_need && !(callingsOf.get(p.id)?.length) && !beingCalled.has(p.id))
-    .map((p) => ({ id: p.id as string, name: p.name as string, notes: p.notes as string, proposals: proposalsByPerson.get(p.id) ?? [] }));
+    .filter((p) => p.active && !p.hidden_from_need && !(callingsOf.get(p.id)?.length) && !beingCalled.has(p.id) && !proposed.has(p.id))
+    .map((p) => ({ id: p.id as string, name: p.name as string, notes: p.notes as string }));
 
   const changeList = changes.map((c) => {
     const calling = callingById.get(c.calling_id);

@@ -4,9 +4,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db/adapter';
 import { getBoard } from '@/domain/board';
 import { setAssignment } from '@/domain/directory';
-import { leaveVacant, openCalling, propose, selectProposal } from '@/domain/workflow';
+import { leaveVacant, moveChanges, openCalling, propose, recordResponse, releaseOnly, selectProposal } from '@/domain/workflow';
 import type { Ctx } from '@/domain/types';
-import { addCallingOptions, daysBetween, monthYear, nameOptions, orderOpenings, recentCallings, recentWarning, releaseLine, servedFor, startBlock } from '@/app/(app)/board/start';
+import { addCallingOptions, daysBetween, memberCallingOptions, monthYear, nameOptions, orderOpenings, recentCallings, recentWarning, releaseChoices, releaseDoneText, releaseLine, releasePeopleOptions, servedFor, startBlock } from '@/app/(app)/board/start';
 import { freshDb, tinyWard } from './helpers';
 
 let db: Db;
@@ -156,5 +156,61 @@ describe('add calling', () => {
     await propose(ctx, { personId: 'dot', callingId: 'organist' });
     const dot = (await openingFor('organist')).proposals[0];
     expect(recentCallings(dot.callingsNow, (await board()).today).map((c) => c.text)).toEqual(['Choir Member, 11 days']);
+  });
+});
+
+describe('Members in need: callings to propose for (WD-CALL-41)', () => {
+  it('offers the callings in Proposals and the dismissed ones, saying which is which', async () => {
+    await openCalling(ctx, { callingId: 'organist' });
+    const { id } = await openCalling(ctx, { callingId: 'choir' });
+    await leaveVacant(ctx, id);
+    const options = memberCallingOptions(await board(), 'dot');
+    expect(options.map((o) => [o.label, o.dismissedOpeningId])).toEqual([
+      ['Choir Member', id],
+      ['Ward Organist', null],
+    ]);
+    expect(options[0].hint).toContain('Dismissed');
+    expect(options[1].hint).toContain('In Proposals');
+  });
+
+  it('leaves out a calling the person declined', async () => {
+    const p = await propose(ctx, { personId: 'dot', callingId: 'organist' });
+    const { changeIds } = await selectProposal(ctx, p.id);
+    await moveChanges(ctx, { changeIds, stage: 'schedule', leaderId: 'bishop' });
+    await recordResponse(ctx, { changeIds, outcome: 'declined', reason: 'Not now' });
+    const b = await board();
+    expect(b.openings.map((o) => o.callingId)).toEqual(['organist']);
+    expect(memberCallingOptions(b, 'dot')).toEqual([]);
+    expect(memberCallingOptions(b, 'eve').map((o) => o.label)).toEqual(['Ward Organist']);
+  });
+});
+
+describe('Create release (WD-CALL-41)', () => {
+  it('offers people with a calling to release, and their callings with how long they have served', async () => {
+    const b = await board();
+    expect(releasePeopleOptions(b).map((o) => o.label)).toEqual(['Ann Able', 'Bea Birch', 'Cal Cross']);
+    expect(releaseChoices(b, 'ann').map((c) => [c.title, c.hint, c.disabled])).toEqual([
+      ['Choir Member', 'Since Mar 2020 (6 years)', false],
+      ['Primary Teacher', 'Since Aug 2026 (4 months)', false],
+    ]);
+  });
+
+  it('cannot choose a release already on the board, and leaves out someone with nothing left to release', async () => {
+    await releaseOnly(ctx, { personId: 'bea', assignmentIds: [a.beaPresident] });
+    await releaseOnly(ctx, { personId: 'ann', assignmentIds: [a.annChoir] });
+    const b = await board();
+    expect(releasePeopleOptions(b).map((o) => o.label)).toEqual(['Ann Able', 'Cal Cross']);
+    expect(releaseChoices(b, 'ann').map((c) => [c.title, c.disabled])).toEqual([
+      ['Choir Member', true],
+      ['Primary Teacher', false],
+    ]);
+  });
+
+  it('says the calling went into Proposals only when the server puts it there', async () => {
+    const b = await board();
+    expect(releaseDoneText(b, 'Bea Birch', { callingId: 'president', title: 'Primary President' })).toBe("Bea Birch's release as Primary President is in Pray to confirm. Primary President is in Proposals.");
+    expect(releaseDoneText(b, 'Ann Able', { callingId: 'choir', title: 'Choir Member' })).toBe("Ann Able's release as Choir Member is in Pray to confirm.");
+    await openCalling(ctx, { callingId: 'president' });
+    expect(releaseDoneText(await board(), 'Bea Birch', { callingId: 'president', title: 'Primary President' })).toBe("Bea Birch's release as Primary President is in Pray to confirm.");
   });
 });

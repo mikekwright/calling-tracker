@@ -8,6 +8,10 @@ const config: NextConfig = {
   // The development server refuses its own scripts and hot-reload socket to any host but
   // localhost unless it is listed, which left every screen on "Loading…" at http://127.0.0.1.
   allowedDevOrigins: ['127.0.0.1'],
+  // The Start page was folded into the board's start section; old links and bookmarks land there.
+  async redirects() {
+    return [{ source: '/start/:rest*', destination: '/board', permanent: false }];
+  },
 };
 
 export default config;

@@ -35,11 +35,14 @@ export async function getBoard(ctx: Ctx) {
   const { db } = ctx;
   const d = await directory(ctx);
   const cutoff = new Date(ctx.now.getTime() - COMPLETE_DAYS * DAY);
-  const [changes, openings, proposals] = await Promise.all([
+  const [changes, openings, proposals, dismissed] = await Promise.all([
     db.query<ChangeRow>("select * from changes where status = 'active' or (status = 'done' and completed_at > $1) order by stage_since, created_at", [cutoff]),
     db.query("select * from openings where status = 'open' order by created_at"),
     db.query("select pr.* from proposals pr join openings o on o.id = pr.opening_id where o.status = 'open' and pr.status in ('proposed', 'declined') order by pr.created_at"),
+    // Dismissed callings (openings left vacant): Add calling brings one back. The latest per calling.
+    db.query("select id, calling_id from openings where status = 'vacant' order by updated_at"),
   ]);
+  const dismissedOpening = new Map(dismissed.map((o) => [o.calling_id as string, o.id as string]));
 
   const personById = new Map(d.people.map((p) => [p.id, p]));
   const callingById = new Map(d.callings.map((c) => [c.id, c]));
@@ -78,6 +81,8 @@ export async function getBoard(ctx: Ctx) {
         declineReason: p.decline_reason as string,
         releaseAssignmentIds: JSON.parse(p.release_assignment_ids || '[]') as string[],
         currentCallings: (callingsOf.get(p.person_id) ?? []).map((c) => c.title),
+        /** What this person serves in now, with when each started, for the recent-calling warning. */
+        callingsNow: (callingsOf.get(p.person_id) ?? []).map((c) => ({ assignmentId: c.assignmentId, callingId: c.callingId, title: c.title, since: c.since, releasing: c.releasing })),
       }));
     for (const p of list) {
       if (p.status !== 'proposed') continue;
@@ -89,6 +94,8 @@ export async function getBoard(ctx: Ctx) {
       title: calling?.title as string,
       organization: calling?.organization as string,
       multiple: !!calling?.multiple,
+      /** Only one person serves in it at a time; calling someone new needs the holder's release. */
+      distinct: !calling?.multiple,
       seat: seatOf(o.calling_id),
       holders: hs,
       /** set when a one-person calling opens only once its holder is released */
@@ -159,7 +166,7 @@ export async function getBoard(ctx: Ctx) {
     peopleWithoutCalling,
     changes: changeList,
     organizations: d.orgs.map((o) => ({ id: o.id as string, name: o.name as string })),
-    callings: d.callings.filter((c) => c.active).map((c) => ({ id: c.id as string, title: c.title as string, organization: c.organization as string, multiple: !!c.multiple, seat: seatOf(c.id), holders: holdersOf.get(c.id) ?? [] })),
+    callings: d.callings.filter((c) => c.active).map((c) => ({ id: c.id as string, title: c.title as string, organization: c.organization as string, multiple: !!c.multiple, seat: seatOf(c.id), holders: holdersOf.get(c.id) ?? [], dismissedOpeningId: dismissedOpening.get(c.id) ?? null })),
     people: d.people.filter((p) => p.active).map((p) => ({ id: p.id as string, name: p.name as string, callings: callingsOf.get(p.id) ?? [] })),
   };
 }

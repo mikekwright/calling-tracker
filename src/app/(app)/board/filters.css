@@ -1,0 +1,62 @@
+/* The filter bar above the board. Prefixed fb-, built on the variables in globals.css.
+   Phone < 700px: behind a Filter button, with the active filters as chips. */
+
+.fb { flex: 0 0 auto; margin-bottom: 12px; }
+.fb-row { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px 14px; }
+.fb-field { position: relative; display: flex; flex-direction: column; gap: 4px; width: 260px; }
+.fb-label { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--sub); }
+.fb-combo { display: flex; align-items: center; min-height: calc(var(--tap) + 2px); padding-left: 12px; border: 1px solid var(--strong); border-radius: 12px; background: var(--surface); color: var(--sub); }
+.fb-combo:focus-within { outline: 2px solid var(--ink); outline-offset: 1px; }
+.fb-input { flex: 1; min-width: 0; min-height: var(--tap); padding: 0 6px 0 8px; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 14px; }
+.fb-input:focus { outline: none; }
+.fb-input::placeholder { color: var(--ink); opacity: 0.75; }
+.fb-clear { flex: 0 0 var(--tap); width: var(--tap); height: var(--tap); padding: 0; border: 0; border-radius: 0 11px 11px 0; background: transparent; color: var(--ink); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.fb-clear:hover { background: var(--soft); }
+.fb-caret { display: inline-flex; transform: rotate(90deg); transition: transform 0.15s; }
+.fb-caret.up { transform: rotate(-90deg); }
+
+.fb-list { position: absolute; top: 100%; left: 0; right: 0; z-index: 20; margin: 4px 0 0; padding: 4px; max-height: min(360px, 60vh); overflow-y: auto; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 28px rgba(21, 23, 28, 0.18); }
+.fb-list[hidden] { display: none; }
+.fb-option { min-height: var(--tap); padding: 6px 10px 6px 6px; border-radius: 8px; display: flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
+.fb-option.active { background: var(--soft); }
+.fb-option[aria-selected='true'] { font-weight: 700; }
+.fb-option.all { border-bottom: 1px solid var(--line); border-radius: 8px 8px 0 0; }
+.fb-option.none { color: var(--sub); cursor: default; padding-left: 10px; }
+.fb-check { flex: 0 0 20px; display: inline-flex; justify-content: center; }
+.fb-option-text { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.fb-option-text .sub { font-size: 12px; font-weight: 400; }
+
+/* A switch built on a real checkbox, so it works with the keyboard and a screen reader as is. */
+.fb-toggle { position: relative; min-height: var(--tap); padding: 0 14px 0 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); display: inline-flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.fb-toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.fb-switch { flex-shrink: 0; position: relative; width: 40px; height: 24px; border-radius: 12px; background: var(--strong); transition: background 0.15s; }
+.fb-switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--surface); transition: transform 0.15s; }
+.fb-toggle input:checked + .fb-switch { background: var(--ink); }
+.fb-toggle input:checked + .fb-switch::after { transform: translateX(16px); }
+.fb-toggle:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.fb-status { min-height: var(--tap); display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 14px; }
+.fb-status:empty { display: none; }
+.fb-summary { font-weight: 600; }
+.fb-reset { text-decoration: underline; text-underline-offset: 3px; padding: 0 10px; }
+
+/* "Nothing matches" in a column, lane or list the filters have emptied. */
+.bd-nomatch { margin: 0; padding: 10px 6px; color: var(--sub); font-size: 13px; text-align: center; }
+
+@media (max-width: 1199px) {
+  .fb-field { width: 230px; }
+}
+
+@media (max-width: 699px) {
+  .fb { margin-bottom: 10px; }
+  .fb-phone-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .fb-chip { min-height: var(--tap); max-width: 100%; padding: 0 10px 0 14px; border: 1px solid var(--ink); border-radius: 22px; background: var(--surface); color: var(--ink); display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .fb-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fb-panel { margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); display: flex; flex-direction: column; gap: 12px; }
+  .fb-panel[hidden] { display: none; }
+  .fb-panel .fb-field { width: 100%; }
+  .fb-panel .fb-toggle { align-self: stretch; }
+  .fb-input { font-size: 16px; } /* keeps phones from zooming in on focus */
+  .fb-phone .fb-status { margin-top: 6px; }
+  .fb-phone .fb-reset { padding-left: 0; }
+}

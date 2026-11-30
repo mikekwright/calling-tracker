@@ -4,6 +4,8 @@
 // On a desktop the middle scrolls sideways between the two fixed sections; on a tablet the whole
 // board scrolls sideways; on a phone each section and stage is a tab.
 // Cards move by dragging (within their own lane), by the next-step button, or from the card panel.
+// Above the board, a filter bar (FilterBar.tsx) narrows it by person or calling and can hide cards on hold;
+// the filters are kept in the address and the rules for them are in filters.ts.
 import {
   DndContext,
   DragOverlay,
@@ -23,7 +25,8 @@ import {
   type PointerSensorOptions,
 } from '@dnd-kit/core';
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import type { Stage } from '@/domain/types';
 import { AddCallingDialog } from '../../ui/AddCallingDialog';
 import { useBoard, type Board, type BoardChange, type BoardOpening } from '../../ui/api';
@@ -31,6 +34,8 @@ import { Badge, Icon, SeatMark, plural } from '../../ui/components';
 import { BoardActions, useActions } from './actions';
 import { BoardCard, CardGhost } from './BoardCard';
 import { CardPanel } from './CardPanel';
+import { FilterBar } from './FilterBar';
+import { callingOptions, filterBoard, filterSummary, filtersQuery, isFiltered, optionLabel, parseFilters, personOptions, type BoardFilters } from './filters';
 import { IN_PROGRESS, LANES, ageLabel, cardTitle, cardsIn, laneHas, orgColour, orgColours, stageName, type Lane } from './model';
 import './board.css';
 
@@ -160,9 +165,13 @@ function DropZone({ id, data, disabled, className = '', label, children }: { id:
 
 // ---------- cards in a cell ----------
 
-function Cards({ changes, colours, phone, loading }: { changes: BoardChange[]; colours: Map<string, string>; phone: boolean; loading: boolean }) {
+/** Says whether the filters emptied a cell that has cards without them. */
+type Emptied = (lane: Lane, stage: Stage) => boolean;
+const NOTHING_MATCHES = 'Nothing matches';
+
+function Cards({ changes, colours, phone, loading, emptied = false }: { changes: BoardChange[]; colours: Map<string, string>; phone: boolean; loading: boolean; emptied?: boolean }) {
   if (loading) return <p className="bd-none">Loading…</p>;
-  if (!changes.length) return null;
+  if (!changes.length) return emptied ? <p className="bd-nomatch">{NOTHING_MATCHES}</p> : null;
   return (
     <>
       {changes.map((c) => (
@@ -184,16 +193,21 @@ function openingSeat(o: BoardOpening, today: string) {
 /** Open again because the person called to it declined. */
 const returned = (o: BoardOpening) => o.proposals.some((p) => p.status === 'declined');
 
-function StartList({ id, board, limit, loading }: { id: 'open' | 'people'; board: Board | null; limit: number; loading: boolean }) {
+/** What the start section shows: the board's lists after the filters. */
+type StartLists = Pick<Board, 'openings' | 'peopleWithoutCalling'>;
+
+function StartList({ id, board, shownLists, limit, loading }: { id: 'open' | 'people'; board: Board | null; shownLists: StartLists | null; limit: number; loading: boolean }) {
   const name = id === 'open' ? 'Open callings' : 'People without a calling';
-  const total = id === 'open' ? (board?.openings.length ?? 0) : (board?.peopleWithoutCalling.length ?? 0);
+  const lists = shownLists ?? board;
+  const total = id === 'open' ? (lists?.openings.length ?? 0) : (lists?.peopleWithoutCalling.length ?? 0);
+  const unfiltered = id === 'open' ? (board?.openings.length ?? 0) : (board?.peopleWithoutCalling.length ?? 0);
   const [all, setAll] = useState(false);
   // A calling that came back after a declined call goes first, and is always in view:
   // otherwise it can sit under "N more" and look as if the decline did not put it back.
   const openings = useMemo(() => {
-    const list = board?.openings ?? [];
+    const list = lists?.openings ?? [];
     return [...list.filter(returned), ...list.filter((o) => !returned(o))];
-  }, [board]);
+  }, [lists]);
   const shown = all ? Infinity : id === 'open' ? Math.max(limit, openings.filter(returned).length) : limit;
   const more = Math.max(0, total - shown);
   return (
@@ -202,7 +216,7 @@ function StartList({ id, board, limit, loading }: { id: 'open' | 'people'; board
       {loading || !board ? (
         <p className="bd-none">Loading…</p>
       ) : total === 0 ? (
-        <p className="bd-none">Nothing here</p>
+        <p className="bd-none">{unfiltered ? NOTHING_MATCHES : 'Nothing here'}</p>
       ) : id === 'open' ? (
         openings.slice(0, shown).map((o) => {
           const proposed = o.proposals.filter((p) => p.status === 'proposed');
@@ -236,7 +250,7 @@ function StartList({ id, board, limit, loading }: { id: 'open' | 'people'; board
           );
         })
       ) : (
-        board.peopleWithoutCalling.slice(0, shown).map((p) => (
+        (lists?.peopleWithoutCalling ?? []).slice(0, shown).map((p) => (
           <Link key={p.id} href="/start" className="card bd-start">
             <strong>{p.name}</strong>
             {p.notes ? <span className="sub">{p.notes}</span> : null}
@@ -264,7 +278,7 @@ function StartList({ id, board, limit, loading }: { id: 'open' | 'people'; board
   );
 }
 
-function StartSection({ board, limit, loading, readOnly, phone }: { board: Board | null; limit: number; loading: boolean; readOnly: boolean; phone: boolean }) {
+function StartSection({ board, shownLists, limit, loading, readOnly, phone }: { board: Board | null; shownLists: StartLists | null; limit: number; loading: boolean; readOnly: boolean; phone: boolean }) {
   const [adding, setAdding] = useState(false);
   return (
     <section className="bd-sec bd-sec-start" aria-label="Start here">
@@ -287,8 +301,8 @@ function StartSection({ board, limit, loading, readOnly, phone }: { board: Board
             </button>
           </div>
         )}
-        <StartList id="open" board={board} limit={limit} loading={loading} />
-        <StartList id="people" board={board} limit={limit} loading={loading} />
+        <StartList id="open" board={board} shownLists={shownLists} limit={limit} loading={loading} />
+        <StartList id="people" board={board} shownLists={shownLists} limit={limit} loading={loading} />
       </div>
       {adding ? <AddCallingDialog onClose={() => setAdding(false)} /> : null}
     </section>
@@ -297,7 +311,7 @@ function StartSection({ board, limit, loading, readOnly, phone }: { board: Board
 
 // ---------- the complete section ----------
 
-function CompleteSection({ changes, colours, phone, loading, completeDays, dragging, canDrop }: { changes: BoardChange[]; colours: Map<string, string>; phone: boolean; loading: boolean; completeDays: number; dragging: BoardChange | null; canDrop: boolean }) {
+function CompleteSection({ changes, colours, phone, loading, completeDays, dragging, canDrop, emptied }: { changes: BoardChange[]; colours: Map<string, string>; phone: boolean; loading: boolean; completeDays: number; dragging: BoardChange | null; canDrop: boolean; emptied: Emptied }) {
   return (
     <section className="bd-sec bd-sec-complete" aria-label="Complete">
       {phone ? null : (
@@ -320,8 +334,8 @@ function CompleteSection({ changes, colours, phone, loading, completeDays, dragg
               label={`Complete ${lane.name.toLowerCase()}`}
             >
               <h3 className="bd-lane-sub">{lane.name}</h3>
-              <Cards changes={mine} colours={colours} phone={phone} loading={loading} />
-              {!loading && !mine.length ? <p className="bd-empty">None in the last {plural(completeDays, 'day')}</p> : null}
+              <Cards changes={mine} colours={colours} phone={phone} loading={loading} emptied={emptied(lane.id, 'complete')} />
+              {!loading && !mine.length && !emptied(lane.id, 'complete') ? <p className="bd-empty">None in the last {plural(completeDays, 'day')}</p> : null}
             </DropZone>
           );
         })}
@@ -337,7 +351,7 @@ function CompleteSection({ changes, colours, phone, loading, completeDays, dragg
  * them: each lane scrolls down on its own, so the Releases lane is always in view. The lane labels
  * sit in their own column outside the sideways scroll, so they stay visible too.
  */
-function Lanes({ changes, colours, loading, dragging, canDrop }: { changes: BoardChange[]; colours: Map<string, string>; loading: boolean; dragging: BoardChange | null; canDrop: boolean }) {
+function Lanes({ changes, colours, loading, dragging, canDrop, emptied }: { changes: BoardChange[]; colours: Map<string, string>; loading: boolean; dragging: BoardChange | null; canDrop: boolean; emptied: Emptied }) {
   return (
     <section className="bd-middle" aria-label="In progress">
       <div className="bd-lane-labels" aria-hidden="true">
@@ -358,7 +372,7 @@ function Lanes({ changes, colours, loading, dragging, canDrop }: { changes: Boar
             ))}
           </div>
           {LANES.map((lane) => (
-            <LaneRow key={lane.id} lane={lane} changes={changes} colours={colours} loading={loading} dragging={dragging} canDrop={canDrop} />
+            <LaneRow key={lane.id} lane={lane} changes={changes} colours={colours} loading={loading} dragging={dragging} canDrop={canDrop} emptied={emptied} />
           ))}
         </div>
       </div>
@@ -366,7 +380,7 @@ function Lanes({ changes, colours, loading, dragging, canDrop }: { changes: Boar
   );
 }
 
-function LaneRow({ lane, changes, colours, loading, dragging, canDrop }: { lane: (typeof LANES)[number]; changes: BoardChange[]; colours: Map<string, string>; loading: boolean; dragging: BoardChange | null; canDrop: boolean }) {
+function LaneRow({ lane, changes, colours, loading, dragging, canDrop, emptied }: { lane: (typeof LANES)[number]; changes: BoardChange[]; colours: Map<string, string>; loading: boolean; dragging: BoardChange | null; canDrop: boolean; emptied: Emptied }) {
   return (
     <section className={`bd-lane ${lane.id}`} aria-label={lane.name}>
       <div className="bd-lane-grid">
@@ -380,7 +394,7 @@ function LaneRow({ lane, changes, colours, loading, dragging, canDrop }: { lane:
               className={`bd-cell ${lane.id} ${i % 2 ? 'alt' : ''}`}
               label={`${lane.name} in ${col.name}`}
             >
-              <Cards changes={cardsIn(changes, lane.id, col.stage)} colours={colours} phone={false} loading={loading} />
+              <Cards changes={cardsIn(changes, lane.id, col.stage)} colours={colours} phone={false} loading={loading} emptied={emptied(lane.id, col.stage)} />
             </DropZone>
           ) : (
             <div key={col.stage} className={`bd-cell ${lane.id} skip ${i % 2 ? 'alt' : ''}`}>
@@ -394,7 +408,7 @@ function LaneRow({ lane, changes, colours, loading, dragging, canDrop }: { lane:
 }
 
 /** On a phone: one stage, Calls then Releases. */
-function PhoneStage({ stage, changes, colours, loading }: { stage: Stage; changes: BoardChange[]; colours: Map<string, string>; loading: boolean }) {
+function PhoneStage({ stage, changes, colours, loading, emptied }: { stage: Stage; changes: BoardChange[]; colours: Map<string, string>; loading: boolean; emptied: Emptied }) {
   return (
     <div className="bd-phone-stage">
       {LANES.filter((l) => laneHas(l.id, stage)).map((lane) => {
@@ -402,8 +416,8 @@ function PhoneStage({ stage, changes, colours, loading }: { stage: Stage; change
         return (
           <section key={lane.id} aria-label={lane.name} className={`bd-phone-lane ${lane.id}`}>
             <h3 className="bd-lane-sub">{lane.name}</h3>
-            <Cards changes={mine} colours={colours} phone loading={loading} />
-            {!loading && !mine.length ? <p className="bd-empty">No {lane.name.toLowerCase()} here</p> : null}
+            <Cards changes={mine} colours={colours} phone loading={loading} emptied={emptied(lane.id, stage)} />
+            {!loading && !mine.length && !emptied(lane.id, stage) ? <p className="bd-empty">No {lane.name.toLowerCase()} here</p> : null}
           </section>
         );
       })}
@@ -426,7 +440,20 @@ function BoardScreen() {
   const [dragging, setDragging] = useState<BoardChange | null>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const colours = useMemo(() => orgColours(board), [board]);
-  const changes = board?.changes ?? [];
+
+  // The filters live in the address, so a reload or a shared link keeps them.
+  const params = useSearchParams();
+  const pathname = usePathname();
+  const router = useRouter();
+  const filters = useMemo(() => parseFilters(params), [params]);
+  const setFilters = useCallback((next: BoardFilters) => router.replace(`${pathname}${filtersQuery(next, params.toString())}`, { scroll: false }), [router, pathname, params]);
+  const people = useMemo(() => personOptions(board), [board]);
+  const callings = useMemo(() => callingOptions(board), [board]);
+  const shown = useMemo(() => (board ? filterBoard(board, filters) : null), [board, filters]);
+  const filtered = isFiltered(filters);
+  const changes = shown?.changes ?? [];
+  const emptied = useCallback<Emptied>((lane, stage) => filtered && !!board && cardsIn(board.changes, lane, stage).length > 0 && cardsIn(changes, lane, stage).length === 0, [filtered, board, changes]);
+  const summary = filterSummary(filters, { person: optionLabel(people, filters.person), calling: optionLabel(callings, filters.calling) }, shown?.heldHidden ?? 0);
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
@@ -455,6 +482,7 @@ function BoardScreen() {
 
   return (
     <>
+      <FilterBar filters={filters} onChange={setFilters} people={people} callings={callings} summary={summary} phone={phone} />
       <DndContext
         sensors={sensors}
         collisionDetection={collisionDetection}
@@ -497,11 +525,11 @@ function BoardScreen() {
             </div>
             <div id="bd-tabpanel" role="tabpanel" aria-labelledby={`bd-tab-${tab}`} className={`bd-phone tab-${tab}`}>
               {tab === 'start' ? (
-                <StartSection board={board} limit={limit} loading={waiting} readOnly={readOnly} phone />
+                <StartSection board={board} shownLists={shown} limit={limit} loading={waiting} readOnly={readOnly} phone />
               ) : tab === 'complete' ? (
-                <CompleteSection changes={changes} colours={colours} phone loading={waiting} completeDays={completeDays} dragging={null} canDrop={false} />
+                <CompleteSection changes={changes} colours={colours} phone loading={waiting} completeDays={completeDays} dragging={null} canDrop={false} emptied={emptied} />
               ) : (
-                <PhoneStage stage={tab as Stage} changes={changes} colours={colours} loading={waiting} />
+                <PhoneStage stage={tab as Stage} changes={changes} colours={colours} loading={waiting} emptied={emptied} />
               )}
             </div>
             {canDrop ? (
@@ -519,9 +547,9 @@ function BoardScreen() {
           </>
         ) : (
           <div className="bd-board">
-            <StartSection board={board} limit={limit} loading={waiting} readOnly={readOnly} phone={false} />
-            <Lanes changes={changes} colours={colours} loading={waiting} dragging={dragging} canDrop={canDrop} />
-            <CompleteSection changes={changes} colours={colours} phone={false} loading={waiting} completeDays={completeDays} dragging={dragging} canDrop={canDrop} />
+            <StartSection board={board} shownLists={shown} limit={limit} loading={waiting} readOnly={readOnly} phone={false} />
+            <Lanes changes={changes} colours={colours} loading={waiting} dragging={dragging} canDrop={canDrop} emptied={emptied} />
+            <CompleteSection changes={changes} colours={colours} phone={false} loading={waiting} completeDays={completeDays} dragging={dragging} canDrop={canDrop} emptied={emptied} />
           </div>
         )}
         <DragOverlay dropAnimation={null} modifiers={phone ? [aboveFinger] : undefined}>
@@ -538,7 +566,9 @@ const DOCK_NAMES: Record<Stage, string> = { pray: 'Pray', schedule: 'Schedule', 
 export default function Page() {
   return (
     <BoardActions>
-      <BoardScreen />
+      <Suspense fallback={<div className="empty">Loading…</div>}>
+        <BoardScreen />
+      </Suspense>
       <CardPanel />
     </BoardActions>
   );

@@ -8,7 +8,7 @@
   --bd-col-alt: #e1e5ea;
   --bd-held: #fdeaea;       /* a card on hold */
   --bd-held-line: #d9a3a3;
-  --bd-colw: 290px;         /* one in-progress column */
+  --bd-colw: 260px;         /* the narrowest an in-progress column gets; wider when there is room */
   --bd-sidew: 290px;        /* the start and complete sections */
 }
 
@@ -45,12 +45,13 @@
 .bd-lanehead.release { background: #3b4252; border-top: 4px solid var(--bg); }
 .bd-lanehead span { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .bd-scroll { flex: 1 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
-.bd-lanes { width: max-content; height: 100%; display: flex; flex-direction: column; }
-.bd-colheads { flex: 0 0 var(--bd-headh); display: grid; grid-template-columns: repeat(5, var(--bd-colw)); }
+/* The columns share the width when there is room, and keep their minimum and scroll sideways when there is not. */
+.bd-lanes { width: max(100%, calc(5 * var(--bd-colw))); height: 100%; display: flex; flex-direction: column; }
+.bd-colheads { flex: 0 0 var(--bd-headh); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .bd-colhead { margin: 0; padding: 0 14px; display: flex; align-items: center; font-family: var(--font); font-size: 14px; font-weight: 700; background: var(--bd-col); border-bottom: 2px solid rgba(21, 23, 28, 0.12); }
 .bd-lane { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain; }
 .bd-lane.release { border-top: 4px solid var(--bg); }
-.bd-lane-grid { display: grid; grid-template-columns: repeat(5, var(--bd-colw)); min-height: 100%; }
+.bd-lane-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); min-height: 100%; }
 .bd-colhead.alt, .bd-cell.alt { background: var(--bd-col-alt); }
 .bd-cell { padding: 10px; display: flex; flex-direction: column; gap: 10px; background: var(--bd-col); }
 .bd-cell.skip { align-items: center; justify-content: center; background-image: repeating-linear-gradient(135deg, transparent 0 10px, rgba(21, 23, 28, 0.05) 10px 20px); }
@@ -137,6 +138,7 @@
   .bd-board > .bd-sec { flex-shrink: 0; }
   .bd-middle { flex: 0 0 auto; overflow: visible; }
   .bd-scroll { overflow: visible; }
+  .bd-lanes { width: calc(5 * var(--bd-colw)); }
   .bd-lane-labels { position: sticky; left: 0; overflow: hidden; }
 }
 

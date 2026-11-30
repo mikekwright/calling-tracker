@@ -96,10 +96,12 @@
 .bd-step svg { flex-shrink: 0; }
 .bd-wrap { white-space: normal; text-align: center; padding-top: 6px; padding-bottom: 6px; }
 
-/* On hold: a red outline, a light red hatch over the card body (the header keeps its organization
-   colour), an "On hold" ribbon across the bottom-left corner, and the note in a white box. The words
-   "On hold" are always shown, so it never relies on colour alone. */
-.bd-card.held { border: 2px solid var(--danger); background: var(--surface) repeating-linear-gradient(135deg, var(--bd-hatch) 0 8px, transparent 8px 18px); }
+/* On hold: a thick red frame, a red header band with "On hold" above the name (in place of the
+   organization colour), a light red hatch over the card body, an "On hold" ribbon across the bottom-left
+   corner, and the note in a white box. The words "On hold" are always shown, so it never relies on colour alone. */
+.bd-card.held { border: 3px solid var(--danger); box-shadow: 0 0 0 4px rgba(163, 38, 26, 0.18); background: var(--surface) repeating-linear-gradient(135deg, var(--bd-hatch) 0 8px, transparent 8px 18px); }
+.bd-card.held .bd-band { background: var(--danger); flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; }
+.bd-band-hold { font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; line-height: 1.2; }
 .bd-card.held .bd-title, .bd-card.held .bd-assigned { align-self: flex-start; border-radius: 4px; background: rgba(255, 255, 255, 0.9); }
 .bd-card.held .bd-title { margin: 8px 8px 0; padding: 2px 4px; }
 .bd-card.held .bd-assigned { margin-left: -4px; padding: 2px 4px; }

@@ -69,7 +69,7 @@ describe('JSON import and export', () => {
     const edited = structuredClone(sample);
     edited.people[0].name = 'Sarah Jensen-Hale';
     const plan = await applyImport(ctxOf(db), edited);
-    expect(plan.counts.people).toEqual({ add: 0, update: 1, same: 29 });
+    expect(plan.counts.people).toEqual({ add: 0, update: 1, same: 29, skipped: 0 });
   });
 
   it('refuses a file with unknown references and names the problem', async () => {
@@ -113,6 +113,59 @@ describe('JSON import and export', () => {
     expect(preview.ok).toBe(false);
     expect(preview.errors).toEqual(['Ann Able as Primary President: the tracker already has someone else in that one-person calling. End that in the directory first.']);
     await expectRule(applyImport(ctxOf(db), other), 'BAD_FILE');
+  });
+});
+
+describe('an upload does not undo a release', () => {
+  const pairs = (plan: { leftAlone: string[] }) => plan.leftAlone;
+
+  it('leaves alone the callings the sample data released, and adds nothing', async () => {
+    const db = await freshDb();
+    await seed(db, NOW);
+    const before = await db.query('select id from assignments');
+    const preview = await previewImport(ctxOf(db), sample);
+    expect(preview.ok).toBe(true);
+    for (const t of Object.values(preview.counts)) expect(t.add + t.update).toBe(0);
+    expect(preview.counts.assignments.skipped).toBe(2);
+    expect(preview.changes).toEqual([]);
+    const ended = pairs(preview).filter((l) => l.includes('ended in the tracker'));
+    expect(ended).toHaveLength(2);
+    expect(ended[0]).toMatch(/^Ben Atwood as Assistant Ward Clerk ended in the tracker on \d{4}-\d{2}-\d{2}\. To record it again, add it on the Directory screen\.$/);
+    expect(ended[1]).toMatch(/^Dana Price as Nursery Leader ended in the tracker on /);
+    const done = await applyImport(ctxOf(db), sample);
+    expect(done.counts.assignments).toMatchObject({ add: 0, skipped: 2 });
+    expect(await db.query('select id from assignments')).toHaveLength(before.length);
+  });
+
+  it('adds it as a new term when the file gives a later since date', async () => {
+    const db = await freshDb();
+    await applyImport(ctxOf(db), EXAMPLE);
+    await db.query("update assignments set ended_on = '2025-06-01' where person_id = 'bea-birch' and calling_id = 'primary-president'");
+    const file = (since?: string) => ({ ...EXAMPLE, assignments: [{ person: 'bea-birch', calling: 'primary-president', ...(since ? { since } : {}) }] });
+    for (const notLater of [undefined, '2024-03-10', '2025-06-01']) {
+      const plan = await previewImport(ctxOf(db), file(notLater));
+      expect(plan.counts.assignments, String(notLater)).toEqual({ add: 0, update: 0, same: 0, skipped: 1 });
+      expect(plan.leftAlone).toEqual(['Bea Birch as Primary President ended in the tracker on 2025-06-01. To record it again, add it on the Directory screen.']);
+      expect(plan.ok).toBe(true);
+    }
+    const later = await applyImport(ctxOf(db), file('2025-09-07'));
+    expect(later.counts.assignments).toEqual({ add: 1, update: 0, same: 0, skipped: 0 });
+    expect(later.leftAlone).toEqual([]);
+    expect(await db.query("select started_on from assignments where person_id = 'bea-birch' and ended_on is null")).toEqual([{ started_on: '2025-09-07' }]);
+  });
+
+  it('leaves a release that is on the board alone, and says so', async () => {
+    const db = await freshDb();
+    await seed(db, NOW);
+    const inProgress = await db.query<{ name: string; title: string }>(
+      "select p.name, k.title from changes c join assignments a on a.id = c.assignment_id join people p on p.id = a.person_id join callings k on k.id = a.calling_id where c.kind = 'release' and c.status = 'active' and a.ended_on is null",
+    );
+    expect(inProgress.length).toBeGreaterThan(0);
+    const plan = await applyImport(ctxOf(db), sample);
+    for (const r of inProgress) expect(plan.leftAlone).toContain(`${r.name} as ${r.title} is being released on the board. The upload does not change that.`);
+    expect(plan.counts.assignments.add).toBe(0);
+    const still = await db.query("select c.id from changes c join assignments a on a.id = c.assignment_id where c.kind = 'release' and c.status = 'active' and a.ended_on is null");
+    expect(still).toHaveLength(inProgress.length);
   });
 });
 

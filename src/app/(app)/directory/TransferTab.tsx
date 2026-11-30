@@ -218,7 +218,8 @@ export function TransferTab({ change, isAdmin }: TabProps) {
                 {changes > plan.changes.length ? <p className="sub">Showing the first {plan.changes.length}.</p> : null}
               </div>
             ) : null}
-            {plan && plan.ok && changes === 0 ? <p>Nothing would change. Everything in this file is already in the tracker.</p> : null}
+            {plan ? <LeftAlone lines={plan.leftAlone} /> : null}
+            {plan && plan.ok && changes === 0 ? <p>{plan.leftAlone.length ? 'Nothing would change.' : 'Nothing would change. Everything in this file is already in the tracker.'}</p> : null}
             <p className="sub" id="confirm-note">
               {problems.length ? 'Confirm is off while the file has problems.' : plan?.ok && changes === 0 ? 'There is nothing to confirm.' : 'Nothing is saved until you confirm. An import adds and updates; it never deletes.'}
             </p>
@@ -249,9 +250,10 @@ export function TransferTab({ change, isAdmin }: TabProps) {
               Imported
             </h3>
             <p>
-              Saved: {total(result, 'add')} added, {total(result, 'update')} updated, {total(result, 'same')} already there.
+              Saved: {total(result, 'add')} added, {total(result, 'update')} updated, {total(result, 'same') + result.counts.assignments.skipped} left alone.
             </p>
             <Counts plan={result} done />
+            <LeftAlone lines={result.leftAlone} done />
           </section>
         ) : null}
 
@@ -307,6 +309,26 @@ export function TransferTab({ change, isAdmin }: TabProps) {
   );
 }
 
+/** Current callings the file lists that the tracker ended or is releasing. Shown apart from problems: they stop nothing. */
+function LeftAlone({ lines, done }: { lines: string[]; done?: boolean }) {
+  if (!lines.length) return null;
+  return (
+    <div className="notice release">
+      <div className="stack" style={{ gap: 6 }}>
+        <strong>
+          {done ? 'Left alone' : 'Would be left alone'}: {things(lines.length, 'current calling')} in this file that the tracker has ended or is releasing
+        </strong>
+        <ul className={s.bullets}>
+          {lines.map((line, i) => (
+            <li key={i}>{line}</li>
+          ))}
+        </ul>
+        <span>An upload never undoes a release. This is not a problem with the file.</span>
+      </div>
+    </div>
+  );
+}
+
 function Counts({ plan, done }: { plan: ImportPlan; done?: boolean }) {
   return (
     <table className={s.counts}>
@@ -327,7 +349,7 @@ function Counts({ plan, done }: { plan: ImportPlan; done?: boolean }) {
               <th scope="row">{sec.label}</th>
               <td className={c.add ? s.strong : undefined}>{c.add}</td>
               <td className={c.update ? s.strong : undefined}>{c.update}</td>
-              <td>{c.same}</td>
+              <td>{c.same + c.skipped}</td>
             </tr>
           );
         })}

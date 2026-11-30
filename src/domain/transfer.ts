@@ -60,7 +60,8 @@ function problem(raw: unknown, issue: z.core.$ZodIssue): string {
   }
 }
 
-type Tally = { add: number; update: number; same: number };
+/** `skipped` is only ever counted for current callings: in the file, deliberately not added. */
+type Tally = { add: number; update: number; same: number; skipped: number };
 export interface ImportPlan {
   ok: boolean;
   errors: string[];
@@ -68,6 +69,8 @@ export interface ImportPlan {
   counts: Record<'organizations' | 'callings' | 'people' | 'assignments' | 'assignees' | 'openCallings', Tally>;
   /** Plain-language lines about what would change, capped for display. */
   changes: string[];
+  /** Current callings in the file that are left alone because the tracker ended them or is releasing them. Not problems. */
+  leftAlone: string[];
 }
 
 interface Resolved {
@@ -134,7 +137,7 @@ function resolve(raw: unknown): { errors: string[]; doc?: WardFile; r?: Resolved
   return { errors, doc, r: { organizations, callings, people, assignments, assignees, openCallings } };
 }
 
-const tally = (): Tally => ({ add: 0, update: 0, same: 0 });
+const tally = (): Tally => ({ add: 0, update: 0, same: 0, skipped: 0 });
 
 async function run(ctx: Ctx, raw: unknown, apply: boolean): Promise<ImportPlan> {
   const { errors, doc, r } = resolve(raw);
@@ -144,6 +147,7 @@ async function run(ctx: Ctx, raw: unknown, apply: boolean): Promise<ImportPlan> 
     ward: doc?.ward ?? null,
     counts: { organizations: tally(), callings: tally(), people: tally(), assignments: tally(), assignees: tally(), openCallings: tally() },
     changes: [],
+    leftAlone: [],
   };
   if (!r || errors.length) return plan;
   const { db } = ctx;
@@ -183,9 +187,29 @@ async function run(ctx: Ctx, raw: unknown, apply: boolean): Promise<ImportPlan> 
   const current = await db.query<{ person_id: string; calling_id: string }>('select person_id, calling_id from assignments where ended_on is null');
   const has = new Set(current.map((a) => `${a.person_id}|${a.calling_id}`));
   const multipleById = new Map(r.callings.map((c) => [c.id, c.multiple]));
+  // An old file must not quietly undo a release: what the tracker ended, or is releasing now, stays as the tracker has it.
+  const ended = new Map<string, string>();
+  for (const e of await db.query<{ person_id: string; calling_id: string; ended_on: string }>('select person_id, calling_id, max(ended_on) as ended_on from assignments where ended_on is not null group by person_id, calling_id')) {
+    ended.set(`${e.person_id}|${e.calling_id}`, e.ended_on);
+  }
+  const releasing = new Set(
+    (
+      await db.query<{ person_id: string; calling_id: string }>(
+        "select a.person_id, a.calling_id from changes c join assignments a on a.id = c.assignment_id where c.kind = 'release' and c.status = 'active' and a.ended_on is null",
+      )
+    ).map((c) => `${c.person_id}|${c.calling_id}`),
+  );
   for (const a of r.assignments) {
-    if (has.has(`${a.personId}|${a.callingId}`)) {
+    const pair = `${a.personId}|${a.callingId}`;
+    if (has.has(pair)) {
       plan.counts.assignments.same++;
+      if (releasing.has(pair)) plan.leftAlone.push(`${a.label} is being released on the board. The upload does not change that.`);
+      continue;
+    }
+    const endedOn = ended.get(pair);
+    if (endedOn && !(a.since && a.since > endedOn)) {
+      plan.counts.assignments.skipped++;
+      plan.leftAlone.push(`${a.label} ended in the tracker on ${endedOn}. To record it again, add it on the Directory screen.`);
       continue;
     }
     const other = current.find((c) => c.calling_id === a.callingId);

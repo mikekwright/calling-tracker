@@ -60,7 +60,8 @@ Each organization, calling, person and assignee has a `key`: a short, stable nam
 
 - **Preview first.** The app shows what would be added, updated and left alone, and saves nothing until you confirm.
 - **Adds and updates only.** Entries in the file are added or updated by key. Entries not in the file are left alone; nothing is deleted.
-- **Current callings are added, never ended.** If the file says someone serves in a calling and the tracker does not know it, it is recorded. A calling someone no longer holds is ended on the Directory screen or by moving a release through the board.
+- **Current callings are added, never ended.** If the file says someone serves in a calling and the tracker has no record of it, it is recorded. A calling someone no longer holds is ended on the Directory screen or by moving a release through the board.
+- **An upload never undoes a release.** If the tracker has an ended record for the same person and calling, the file's entry is left alone and the preview says so, for example "Ben Atwood as Assistant Ward Clerk ended in the tracker on 2026-11-28. To record it again, add it on the Directory screen." The one exception is a `since` date later than the day the tracker ended it: that is a new term of service and is added as usual. A calling that is being released on the board right now is also left as it is, and the preview says so. These are listed in their own group, are not problems, and do not stop the upload.
 - **Uploading the same file twice changes nothing** the second time.
 - **Problems stop the whole upload.** Each is listed with the entry at fault, counted from 1 within its section, for example `people, entry 2 ("bea"): "name" is missing.` Nothing is saved while there are any. They are:
   - a missing or wrongly typed field, or a `format` other than `calling-tracker/v1`;

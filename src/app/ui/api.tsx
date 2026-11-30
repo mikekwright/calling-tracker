@@ -1,8 +1,9 @@
 'use client';
 // Browser-side access to the JSON API, shared board data that refreshes itself,
-// and toasts. Screens use these; they never talk to the database directly.
+// and (from ./toasts) toasts. Screens use these; they never talk to the database directly.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Board } from '@/domain/board';
+import { ToastProvider, useToast } from './toasts';
 
 export type { Board };
 export type BoardChange = Board['changes'][number];
@@ -42,14 +43,7 @@ export async function api<T = any>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', 
   return data as T;
 }
 
-// ---------- toasts ----------
-interface Toast {
-  id: number;
-  text: string;
-  kind: 'info' | 'error';
-}
-const ToastContext = createContext<{ say: (text: string) => void; fail: (err: unknown) => void }>({ say: () => {}, fail: () => {} });
-export const useToast = () => useContext(ToastContext);
+export { useToast };
 
 // ---------- board data ----------
 interface BoardState {
@@ -68,15 +62,15 @@ export const useBoard = () => useContext(BoardContext);
 const POLL_MS = 4000;
 
 export function Providers({ children }: { children: ReactNode }) {
-  const [toasts, setToasts] = useState<Toast[]>([]);
-  const nextId = useRef(1);
-  const push = useCallback((text: string, kind: Toast['kind']) => {
-    const id = nextId.current++;
-    setToasts((t) => [...t.slice(-3), { id, text, kind }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === 'error' ? 9000 : 5000);
-  }, []);
-  const toast = useMemo(() => ({ say: (text: string) => push(text, 'info'), fail: (err: unknown) => push(err instanceof Error ? err.message : 'Something went wrong.', 'error') }), [push]);
+  return (
+    <ToastProvider>
+      <BoardProvider>{children}</BoardProvider>
+    </ToastProvider>
+  );
+}
 
+function BoardProvider({ children }: { children: ReactNode }) {
+  const toast = useToast();
   const [board, setBoard] = useState<Board | null>(null);
   const [user, setUser] = useState<SessionUser | null>(null);
   const [loading, setLoading] = useState(true);
@@ -135,19 +129,5 @@ export function Providers({ children }: { children: ReactNode }) {
   );
 
   const state = useMemo<BoardState>(() => ({ board, user, readOnly: !user || user.role === 'viewer', loading, refresh, act }), [board, user, loading, refresh, act]);
-  return (
-    <ToastContext.Provider value={toast}>
-      <BoardContext.Provider value={state}>{children}</BoardContext.Provider>
-      <div className="toasts" role="status" aria-live="polite">
-        {toasts.map((t) => (
-          <div key={t.id} className={`toast ${t.kind === 'error' ? 'error' : ''}`}>
-            <span className="grow">{t.text}</span>
-            <button className="btn" onClick={() => setToasts((all) => all.filter((x) => x.id !== t.id))}>
-              Dismiss
-            </button>
-          </div>
-        ))}
-      </div>
-    </ToastContext.Provider>
-  );
+  return <BoardContext.Provider value={state}>{children}</BoardContext.Provider>;
 }

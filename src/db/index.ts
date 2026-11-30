@@ -19,7 +19,10 @@ export function pgliteDir(env: NodeJS.ProcessEnv = process.env, projectDir = pro
   if (env.PGLITE_DIR?.trim()) return env.PGLITE_DIR.trim();
   if (env.NODE_ENV === 'test') return undefined;
   const state = env.XDG_STATE_HOME?.trim() || join(homedir(), '.local', 'state');
-  const project = resolve(projectDir);
+  // Only names the folder; nothing in the project is read through this path. Without the
+  // comment Turbopack treats a path built from process.cwd() as reaching every file in the
+  // project and copies the whole checkout into .next/standalone.
+  const project = resolve(/*turbopackIgnore: true*/ projectDir);
   const name = basename(project).replace(/[^A-Za-z0-9._-]+/g, '-') || 'project';
   return join(state, 'calling-tracker', `${name}-${createHash('sha256').update(project).digest('hex').slice(0, 8)}`, 'pglite');
 }

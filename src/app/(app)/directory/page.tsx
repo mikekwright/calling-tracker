@@ -3,7 +3,7 @@
 // or loaded from a JSON file. Nothing here talks to any outside system.
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { api, useBoard, useToast } from '../../ui/api';
 import { AssigneesTab } from './AssigneesTab';
 import { CallingsTab } from './CallingsTab';
@@ -53,6 +53,12 @@ function DirectoryScreen() {
     [act, reload],
   );
 
+  // On a phone the tabs scroll sideways; a deep link must not open on a tab that is out of view.
+  const tabsRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    tabsRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [tab]);
+
   const props: TabProps | null = dir ? { dir, change, canEdit: !readOnly, isAdmin: user?.role === 'admin' } : null;
   return (
     <>
@@ -62,7 +68,7 @@ function DirectoryScreen() {
           <h2 style={{ fontSize: 22 }}>Directory</h2>
         </div>
       </div>
-      <nav className={s.tabs} aria-label="Directory sections">
+      <nav ref={tabsRef} className={s.tabs} aria-label="Directory sections">
         {TABS.map((t) => (
           <Link key={t.id} href={`/directory?tab=${t.id}`} scroll={false} aria-current={t.id === tab ? 'page' : undefined}>
             {t.label}

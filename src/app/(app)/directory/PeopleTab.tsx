@@ -3,8 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api, useToast } from '../../ui/api';
 import { Badge, Dialog, Icon, SidePanel } from '../../ui/components';
-import { matches, useFocusOnOpen, useReturnFocus } from '../start/helpers';
-import { SearchBox } from '../start/pickers';
+import { SearchBox, matches, useFocusOnOpen, useReturnFocus } from './helpers';
 import s from './directory.module.css';
 import { dayText, whenText, type DirPerson, type PersonRecord, type TabProps } from './types';
 
@@ -135,6 +134,8 @@ function PersonEditor({ person, dir, change, canEdit, onClose }: PersonEditorPro
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   useReturnFocus();
+  // Focus moves into the panel so keyboard and screen reader users land on the record, not behind it.
+  const top = useFocusOnOpen<HTMLDivElement>();
 
   const load = useCallback(async () => {
     try {
@@ -161,41 +162,54 @@ function PersonEditor({ person, dir, change, canEdit, onClose }: PersonEditorPro
   const holding = new Set(current.map((c) => c.callingId));
   const dirty = name.trim() !== person.name || notes !== person.notes || active !== person.active;
   const groups = dir.organizations.map((o) => ({ ...o, callings: dir.callings.filter((c) => c.organizationId === o.id && c.active && !holding.has(c.id)) })).filter((o) => o.callings.length);
+  const servingIn = useMemo(() => {
+    const names = new Map(dir.people.map((p) => [p.id, p.name]));
+    const out = new Map<string, string[]>();
+    for (const a of dir.assignments) out.set(a.callingId, [...(out.get(a.callingId) ?? []), names.get(a.personId) ?? 'Someone']);
+    return out;
+  }, [dir]);
   const id = `person-${person.id}`;
 
   return (
     <SidePanel title={person.name} subtitle={person.active ? (current.length ? current.map((c) => c.title).join(', ') : record ? 'No calling' : null) : 'Inactive'} onClose={onClose}>
-      <form
-        className="stack"
-        style={{ gap: 12 }}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void run(() => api('PATCH', `people/${encodeURIComponent(person.id)}`, { name: name.trim(), notes, active }), `${name.trim()} was saved.`);
-        }}
-      >
-        <div className="field">
-          <label htmlFor={`${id}-name`}>Name</label>
-          <input id={`${id}-name`} className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={200} autoComplete="off" required disabled={!canEdit} />
-        </div>
-        <div className="field">
-          <label htmlFor={`${id}-notes`}>Notes</label>
-          <textarea id={`${id}-notes`} className="input" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={4000} disabled={!canEdit} />
-        </div>
-        <label className="check">
-          <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} disabled={!canEdit} />
-          <span>
-            Active
-            <span className="sub"> · untick for someone who has moved away; they stop being offered when proposing</span>
-          </span>
-        </label>
+      <div ref={top} tabIndex={-1} className={s.focusTarget} role="group" aria-label={`${person.name}, record`}>
         {canEdit ? (
-          <div>
-            <button type="submit" className="btn primary" disabled={busy || !dirty || !name.trim()}>
-              Save changes
-            </button>
+          <form
+            className="stack"
+            style={{ gap: 12 }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void run(() => api('PATCH', `people/${encodeURIComponent(person.id)}`, { name: name.trim(), notes, active }), `${name.trim()} was saved.`);
+            }}
+          >
+            <div className="field">
+              <label htmlFor={`${id}-name`}>Name</label>
+              <input id={`${id}-name`} className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={200} autoComplete="off" required />
+            </div>
+            <div className="field">
+              <label htmlFor={`${id}-notes`}>Notes</label>
+              <textarea id={`${id}-notes`} className="input" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={4000} />
+            </div>
+            <label className="check">
+              <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
+              <span>
+                Active
+                <span className="sub"> · untick for someone who has moved away; they stop being offered when proposing</span>
+              </span>
+            </label>
+            <div>
+              <button type="submit" className="btn primary" disabled={busy || !dirty || !name.trim()}>
+                Save changes
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="stack" style={{ gap: 4 }}>
+            <span className="label">Notes</span>
+            <p className={s.readText}>{person.notes || 'No notes.'}</p>
           </div>
-        ) : null}
-      </form>
+        )}
+      </div>
 
       <section className={s.section} aria-labelledby={`${id}-current`}>
         <h3 id={`${id}-current`}>Current callings</h3>
@@ -223,7 +237,7 @@ function PersonEditor({ person, dir, change, canEdit, onClose }: PersonEditorPro
                       </strong>
                     </p>
                     <p>This is for correcting the record, for example when the tracker is out of date. Nothing is announced and no release appears on the board.</p>
-                    <p>A real release should go through the board: on Start, choose “Release someone”.</p>
+                    <p>A real release goes through the board, so it is extended, announced and recorded. Start it from Start instead.</p>
                     <div className="row wrap">
                       <button
                         type="button"
@@ -268,6 +282,7 @@ function PersonEditor({ person, dir, change, canEdit, onClose }: PersonEditorPro
                     {o.callings.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.title}
+                        {servingIn.get(c.id)?.length ? ` (${c.multiple ? 'shared' : 'filled'}: ${servingIn.get(c.id)!.join(', ')})` : ''}
                       </option>
                     ))}
                   </optgroup>

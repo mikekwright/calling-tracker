@@ -3,8 +3,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { api } from '../../ui/api';
 import { Badge, Dialog, Icon } from '../../ui/components';
-import { matches, useFocusOnOpen, useReturnFocus } from '../start/helpers';
-import { SearchBox } from '../start/pickers';
+import { SearchBox, matches, useFocusOnOpen, useReturnFocus } from './helpers';
 import { NameDialog } from './NameDialog';
 import s from './directory.module.css';
 import type { DirCalling, TabProps } from './types';
@@ -49,7 +48,7 @@ export function CallingsTab({ dir, change, canEdit, isAdmin }: TabProps) {
           <section key={o.id} className="panel" aria-labelledby={`org-${o.id}`}>
             <div className={s.panelHead}>
               <h3 id={`org-${o.id}`}>
-                {o.name} <span className="count">{o.callings.length}</span>
+                {o.name} <span className={`count ${s.count}`}>{o.callings.length}</span>
               </h3>
               {isAdmin ? (
                 <button type="button" className="btn icon bare" aria-label={`Add a calling to ${o.name}`} title="Add a calling here" onClick={() => setOpen({ kind: 'calling', organizationId: o.id })}>

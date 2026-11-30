@@ -1,7 +1,7 @@
 'use client';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Dialog } from '../../ui/components';
-import { useFocusOnOpen, useReturnFocus } from '../start/helpers';
+import { useFocusOnOpen, useReturnFocus } from './helpers';
 
 /** A one-field dialog, used for adding an organization and for renaming an assignee. */
 export function NameDialog({ title, label, action, initial = '', onSave, onClose, children }: { title: string; label: string; action: string; initial?: string; onSave: (name: string) => Promise<boolean>; onClose: () => void; children?: ReactNode }) {

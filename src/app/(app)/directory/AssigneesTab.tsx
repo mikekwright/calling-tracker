@@ -22,7 +22,7 @@ export function AssigneesTab({ dir, change, isAdmin }: TabProps) {
         return (
           <section key={g.id} className="panel" aria-labelledby={`assignees-${g.id}`}>
             <h3 id={`assignees-${g.id}`}>
-              {g.title} <span className="count">{list.filter((l) => l.active).length}</span>
+              {g.title} <span className={`count ${s.count}`}>{list.filter((l) => l.active).length}</span>
             </h3>
             <p className="sub" style={{ padding: '4px 0 6px' }}>
               {g.about}

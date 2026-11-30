@@ -90,6 +90,8 @@
 .bd-when-line { display: inline-flex; align-items: center; gap: 4px; color: var(--sub); }
 .bd-card-actions { margin-top: auto; padding: 0 10px 10px; display: flex; align-items: stretch; justify-content: space-between; gap: 8px; }
 .bd-card-actions .btn { font-size: 13px; padding-left: 10px; padding-right: 10px; }
+/* Button labels wrap only between words: the card's overflow-wrap: anywhere must not split a word inside a button. */
+.bd-card-actions .btn { overflow-wrap: normal; word-break: normal; hyphens: manual; }
 .bd-hold-btn { color: var(--sub); }
 .bd-step { white-space: normal; text-align: left; }
 .bd-step svg { flex-shrink: 0; }

@@ -1,0 +1,24 @@
+/* The sign-in page stands alone: no app shell, one column at every width. */
+.page { min-height: 100dvh; display: flex; justify-content: center; align-items: flex-start; padding: 10vh 24px 40px; }
+.box { width: min(100%, 460px); display: flex; flex-direction: column; gap: 16px; }
+.head { display: flex; flex-direction: column; gap: 2px; padding: 0 4px 4px; }
+.section { display: flex; flex-direction: column; gap: 14px; }
+.form { display: flex; flex-direction: column; gap: 14px; }
+.alert { align-items: flex-start; font-size: 14px; }
+.alert svg { margin-top: 2px; flex-shrink: 0; }
+.more { padding: 0; }
+.more > summary { min-height: 56px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; font-family: var(--head); font-weight: 600; font-size: 18px; list-style: none; border-radius: 16px; }
+.more > summary::-webkit-details-marker { display: none; }
+.more > summary svg { transition: transform 0.15s; color: var(--sub); }
+.more[open] > summary svg { transform: rotate(90deg); }
+.more > .section { padding: 0 16px 16px; }
+
+@media (max-width: 1199px) {
+  .page { padding: 8vh 20px 32px; }
+}
+@media (max-width: 699px) {
+  .page { padding: 24px 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .more > summary svg { transition: none; }
+}

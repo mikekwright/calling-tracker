@@ -1,0 +1,94 @@
+/* Start screen, pickers and the propose dialog. Colours and sizes come from globals.css.
+   phone < 700px, tablet 700–1199px, desktop >= 1200px. */
+
+/* ---------- layout ---------- */
+.segment { display: none; }
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+.column { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.columnHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; min-height: var(--tap); padding: 0 4px; }
+.columnHead h2 { display: flex; align-items: center; gap: 10px; }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.name { font-family: var(--font); font-size: 16px; font-weight: 600; line-height: 1.25; overflow-wrap: break-word; }
+.struck { text-decoration: line-through; color: var(--sub); }
+
+/* ---------- open callings ---------- */
+.opening { background: var(--surface); border: 1.5px dashed var(--strong); border-radius: 16px; }
+.openingOn { border: 2px solid var(--ink); }
+.openingHead { width: 100%; min-height: var(--tap); padding: 12px 14px; border: 0; background: transparent; border-radius: 15px; text-align: left; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: 'title mark chevron' 'note note note' 'summary summary summary'; gap: 4px 8px; align-items: start; }
+.openingHead:hover { background: color-mix(in srgb, var(--soft) 55%, transparent); }
+.openingTitle { grid-area: title; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.openingMark { grid-area: mark; display: flex; }
+.chevron { grid-area: chevron; display: inline-flex; padding-top: 4px; color: var(--sub); }
+.chevron[data-open='true'] svg { transform: rotate(90deg); }
+.openingNote { grid-area: note; font-size: 13px; font-style: italic; color: var(--sub); }
+.openingSummary { grid-area: summary; font-size: 14px; }
+.openingBody { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 10px; }
+.candidates { list-style: none; margin: 0; padding: 0; }
+.candidates:empty { display: none; }
+.candidate { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; min-height: 56px; border-top: 1px solid var(--line); }
+.candidate:last-child { border-bottom: 1px solid var(--line); }
+.candidateText { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+
+/* ---------- people without a calling ---------- */
+.person { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.personHead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.personText { flex: 1 1 104px; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.proposedFor { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+.marks { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ---------- pickers ---------- */
+.search { position: relative; display: flex; align-items: center; }
+.search > svg { position: absolute; left: 14px; color: var(--sub); pointer-events: none; }
+.search > input { padding-left: 38px; }
+.pickList { display: flex; flex-direction: column; gap: 6px; }
+.groupHead { padding: 10px 0 2px; margin: 0; font-family: var(--font); }
+.rows { list-style: none; margin: 0; padding: 0; }
+.callingRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; border-bottom: 1px solid var(--line); }
+.personRow { display: flex; border-bottom: 1px solid var(--line); }
+.rows > li:last-child { border-bottom: 0; }
+.pick { flex: 1; min-width: 0; min-height: 52px; padding: 6px 8px; margin: 0 -2px; border: 0; border-radius: 10px; background: transparent; text-align: left; cursor: pointer; display: flex; flex-direction: column; justify-content: center; gap: 1px; }
+.pick:hover:not([aria-disabled]) { background: var(--soft); }
+.pick[aria-disabled] { cursor: not-allowed; }
+.pick[aria-disabled] .pickTitle { color: var(--sub); }
+.pickTitle { font-size: 15px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.seatBtn, .seatStatic { min-height: var(--tap); padding: 0 2px; display: inline-flex; align-items: center; justify-content: flex-end; }
+.seatBtn { border: 0; background: transparent; border-radius: 10px; cursor: pointer; text-align: left; }
+.seatBtn:hover > span, .seatBtn[aria-expanded='true'] > span { box-shadow: 0 0 0 1.5px currentColor; }
+.serving { grid-column: 1 / -1; flex-basis: 100%; padding: 0 8px 10px; margin: 0; color: var(--ink); }
+.tip { position: fixed; transform: translateY(-50%); z-index: 70; background: var(--ink); color: var(--surface); border-radius: 12px; padding: 10px 14px; font-size: 14px; display: flex; flex-direction: column; gap: 4px; max-width: 240px; box-shadow: 0 12px 28px rgba(21, 23, 28, 0.3); pointer-events: none; }
+.tipHead { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.legend li { display: flex; align-items: center; gap: 8px; }
+
+/* ---------- propose and release dialogs ---------- */
+.proposeGrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+.fieldBox { min-height: 48px; border: 1px solid var(--strong); border-radius: 12px; padding: 1px 4px 1px 14px; display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; }
+.fieldValue { flex: 1 1 0; min-width: 0; font-size: 16px; font-weight: 500; padding: 8px 0; overflow-wrap: break-word; }
+/* The seat mark sits on its own line under the calling, so it never fights the title for room. */
+.fieldSeat { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; margin-top: -8px; }
+.fieldSeat .serving { padding: 0 0 10px; }
+.noticeIcon { display: inline-flex; flex-shrink: 0; padding-top: 1px; }
+.releaseSet { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.releaseLegend { padding: 0; font-size: 13px; font-weight: 700; color: var(--release-fg); display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.releaseList { border: 1px solid var(--line); border-radius: 12px; padding: 2px 14px; }
+.releaseItem { padding: 8px 0; min-height: 52px; border-bottom: 1px solid var(--line); }
+.releaseItem:last-child { border-bottom: 0; }
+.footNote { flex: 1 1 240px; margin-right: auto; }
+.planned { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.planned li { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+
+@media (max-width: 1199px) {
+  .columns { gap: 20px; }
+}
+@media (max-width: 699px) {
+  .segment { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 12px; background: var(--col); border-radius: 14px; }
+  .segment button { min-height: var(--tap); border: 0; border-radius: 11px; background: transparent; font-size: 14px; font-weight: 600; color: var(--sub); cursor: pointer; }
+  .segment button[aria-pressed='true'] { background: var(--surface); color: var(--ink); font-weight: 700; box-shadow: 0 1px 3px rgba(21, 23, 28, 0.18); }
+  .columns { grid-template-columns: minmax(0, 1fr); }
+  .columns[data-view='openings'] > [data-section='people'], .columns[data-view='people'] > [data-section='openings'] { display: none; }
+  .columnHead h2 { font-size: 16px; }
+  .openingHead { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'title chevron' 'mark mark' 'note note' 'summary summary'; }
+  .proposeGrid { grid-template-columns: minmax(0, 1fr); }
+  .footNote { flex-basis: 100%; }
+  .legend { flex-direction: column; gap: 6px; }
+}

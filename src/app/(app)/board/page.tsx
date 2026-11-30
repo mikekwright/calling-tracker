@@ -1,5 +1,5 @@
 'use client';
-// The board. A start section on the left, the in-progress columns in the middle with a call lane
+// The board. A start section on the left (StartSection.tsx: Proposals and Members in need), the in-progress columns in the middle with a call lane
 // above a release lane, and a complete section on the right. Every card is one change.
 // On a desktop the middle scrolls sideways between the two fixed sections; on a tablet the whole
 // board scrolls sideways; on a phone each section and stage is a tab.
@@ -24,19 +24,18 @@ import {
   type Modifier,
   type PointerSensorOptions,
 } from '@dnd-kit/core';
-import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import type { Stage } from '@/domain/types';
-import { AddCallingDialog } from '../../ui/AddCallingDialog';
-import { useBoard, type Board, type BoardChange, type BoardOpening } from '../../ui/api';
-import { Badge, Icon, SeatMark, plural } from '../../ui/components';
+import { useBoard, type BoardChange } from '../../ui/api';
+import { plural } from '../../ui/components';
 import { BoardActions, useActions } from './actions';
 import { BoardCard, CardGhost } from './BoardCard';
 import { CardPanel } from './CardPanel';
 import { FilterBar } from './FilterBar';
+import { StartSection } from './StartSection';
 import { callingOptions, filterBoard, filterSummary, filtersQuery, isFiltered, optionLabel, parseFilters, personOptions, type BoardFilters } from './filters';
-import { IN_PROGRESS, LANES, ageLabel, cardTitle, cardsIn, laneHas, orgColour, orgColours, stageName, type Lane } from './model';
+import { IN_PROGRESS, LANES, cardTitle, cardsIn, laneHas, orgColour, orgColours, stageName, type Lane } from './model';
 import './board.css';
 
 const TABS = [{ id: 'start', name: 'Start here' }, ...IN_PROGRESS.map((c) => ({ id: c.stage, name: c.name })), { id: 'complete', name: 'Complete' }];
@@ -181,133 +180,7 @@ function Cards({ changes, colours, phone, loading, emptied = false }: { changes:
   );
 }
 
-// ---------- the start section ----------
-
-function openingSeat(o: BoardOpening, today: string) {
-  if (o.opensWith) return <SeatMark seat="open">Opens with {o.opensWith}</SeatMark>;
-  if (o.seat === 'shared') return <SeatMark seat="shared">Shared · {o.holders.length} serving</SeatMark>;
-  if (o.seat === 'filled') return <SeatMark seat="filled">Filled · {o.holders.map((h) => h.name).join(', ')}</SeatMark>;
-  return <SeatMark seat="open">Open · {ageLabel(o.createdAt, today)}</SeatMark>;
-}
-
-/** Open again because the person called to it declined. */
-const returned = (o: BoardOpening) => o.proposals.some((p) => p.status === 'declined');
-
-/** What the start section shows: the board's lists after the filters. */
-type StartLists = Pick<Board, 'openings' | 'peopleWithoutCalling'>;
-
-function StartList({ id, board, shownLists, limit, loading }: { id: 'open' | 'people'; board: Board | null; shownLists: StartLists | null; limit: number; loading: boolean }) {
-  const name = id === 'open' ? 'Open callings' : 'People without a calling';
-  const lists = shownLists ?? board;
-  const total = id === 'open' ? (lists?.openings.length ?? 0) : (lists?.peopleWithoutCalling.length ?? 0);
-  const unfiltered = id === 'open' ? (board?.openings.length ?? 0) : (board?.peopleWithoutCalling.length ?? 0);
-  const [all, setAll] = useState(false);
-  // A calling that came back after a declined call goes first, and is always in view:
-  // otherwise it can sit under "N more" and look as if the decline did not put it back.
-  const openings = useMemo(() => {
-    const list = lists?.openings ?? [];
-    return [...list.filter(returned), ...list.filter((o) => !returned(o))];
-  }, [lists]);
-  const shown = all ? Infinity : id === 'open' ? Math.max(limit, openings.filter(returned).length) : limit;
-  const more = Math.max(0, total - shown);
-  return (
-    <section aria-label={name} className="bd-start-list">
-      <h3 className="bd-start-head">{name}</h3>
-      {loading || !board ? (
-        <p className="bd-none">Loading…</p>
-      ) : total === 0 ? (
-        <p className="bd-none">{unfiltered ? NOTHING_MATCHES : 'Nothing here'}</p>
-      ) : id === 'open' ? (
-        openings.slice(0, shown).map((o) => {
-          const proposed = o.proposals.filter((p) => p.status === 'proposed');
-          const declined = o.proposals.filter((p) => p.status === 'declined');
-          return (
-            <Link key={o.id} href="/start" className="card dashed bd-start">
-              <strong>{o.title}</strong>
-              <span>{openingSeat(o, board.today)}</span>
-              {declined.length ? (
-                <span>
-                  <Badge icon="back">Back after a decline</Badge>
-                </span>
-              ) : null}
-              {proposed.length ? (
-                <span className="bd-names">
-                  {proposed.map((p) => (
-                    <span key={p.id} className="bd-pill">
-                      {p.name}
-                    </span>
-                  ))}
-                </span>
-              ) : (
-                <span className="sub">No one proposed</span>
-              )}
-              {declined.map((p) => (
-                <span key={p.id} className="sub">
-                  {p.name} declined
-                </span>
-              ))}
-            </Link>
-          );
-        })
-      ) : (
-        (lists?.peopleWithoutCalling ?? []).slice(0, shown).map((p) => (
-          <Link key={p.id} href="/start" className="card bd-start">
-            <strong>{p.name}</strong>
-            {p.notes ? <span className="sub">{p.notes}</span> : null}
-            {p.proposals.length ? (
-              <span className="bd-names">
-                {p.proposals.map((pr: { proposalId: string; title: string; seat: 'open' | 'filled' | 'shared' }) => (
-                  <SeatMark key={pr.proposalId} seat={pr.seat}>
-                    {pr.title}
-                  </SeatMark>
-                ))}
-              </span>
-            ) : (
-              <span className="sub">Nothing proposed</span>
-            )}
-          </Link>
-        ))
-      )}
-      {more > 0 || (all && total > limit) ? (
-        <button type="button" className="btn soft block bd-more" aria-expanded={all} onClick={() => setAll(!all)}>
-          {all ? 'Show fewer' : `Show ${more} more`}
-          <Icon name="chevron" />
-        </button>
-      ) : null}
-    </section>
-  );
-}
-
-function StartSection({ board, shownLists, limit, loading, readOnly, phone }: { board: Board | null; shownLists: StartLists | null; limit: number; loading: boolean; readOnly: boolean; phone: boolean }) {
-  const [adding, setAdding] = useState(false);
-  return (
-    <section className="bd-sec bd-sec-start" aria-label="Start here">
-      {phone ? null : (
-        <div className="bd-sec-head">
-          <h2>Start here</h2>
-          <span className="sub">Callings to fill and people to consider</span>
-        </div>
-      )}
-      <div className="bd-sec-body">
-        {readOnly ? null : (
-          <div className="bd-start-actions">
-            <Link href="/start" className="btn primary">
-              <Icon name="plus" />
-              Propose
-            </Link>
-            <button type="button" className="btn bd-add" onClick={() => setAdding(true)}>
-              <Icon name="plus" />
-              Add a calling
-            </button>
-          </div>
-        )}
-        <StartList id="open" board={board} shownLists={shownLists} limit={limit} loading={loading} />
-        <StartList id="people" board={board} shownLists={shownLists} limit={limit} loading={loading} />
-      </div>
-      {adding ? <AddCallingDialog onClose={() => setAdding(false)} /> : null}
-    </section>
-  );
-}
+// The start section is in StartSection.tsx.
 
 // ---------- the complete section ----------
 

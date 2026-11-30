@@ -6,7 +6,6 @@ import { ApiError, Providers, api, useBoard, useToast } from '../ui/api';
 
 const NAV = [
   { href: '/board', label: 'Board' },
-  { href: '/start', label: 'Start' },
   { href: '/archive', label: 'Archive' },
   { href: '/directory', label: 'Directory' },
 ];

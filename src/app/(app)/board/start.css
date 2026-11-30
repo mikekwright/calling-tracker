@@ -1,0 +1,50 @@
+/* The board's start section: its two tabs and the proposal cards. Prefixed st-, built on the
+   variables in globals.css and board.css. Phone < 700px. */
+
+.st-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: rgba(21, 23, 28, 0.08); }
+.st-tabs button { min-height: var(--tap); padding: 4px 8px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 600; line-height: 1.2; text-align: center; cursor: pointer; }
+.st-tabs button:hover { background: rgba(255, 255, 255, 0.6); }
+.st-tabs button[aria-selected='true'] { background: var(--surface); box-shadow: 0 1px 3px rgba(21, 23, 28, 0.18); }
+.st-tabs button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.st-count { min-width: 22px; padding: 1px 6px; border-radius: 10px; background: var(--ink); color: var(--surface); font-size: 12px; font-weight: 700; }
+.st-tabs button[aria-selected='false'] .st-count { background: var(--strong); color: var(--ink); }
+.st-panel { display: flex; flex-direction: column; gap: 10px; }
+.st-actions { display: flex; }
+.st-actions .btn { flex: 1; }
+
+/* A proposal card. The card itself does nothing when clicked; only its controls do. */
+.st-card { gap: 8px; cursor: default; }
+.st-card:hover { border-color: var(--strong); }
+.st-card:focus { outline: 2px solid var(--ink); outline-offset: 2px; }
+.st-card-head { display: flex; flex-direction: column; gap: 1px; }
+.st-card-head .sub { font-size: 12px; }
+.st-release { display: inline-flex; align-items: flex-start; gap: 4px; font-size: 13px; color: var(--sub); }
+.st-release.required { color: var(--ink); font-weight: 700; }
+.st-release svg { flex-shrink: 0; margin-top: 2px; }
+.st-names { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+.st-name { min-height: var(--tap); padding-left: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); display: flex; align-items: center; gap: 4px; }
+.st-name.declined { padding: 6px 8px; color: var(--sub); border-style: dashed; }
+.st-name-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.st-name-text .sub { font-weight: 400; font-size: 12px; }
+.st-name-line { display: inline-flex; align-items: center; gap: 5px; }
+.st-name-line svg { flex-shrink: 0; color: var(--danger); }
+.st-warn-text { font-size: 12px; font-weight: 600; color: var(--danger); }
+.st-x { flex-shrink: 0; }
+.st-nobody { padding: 4px 2px; font-size: 13px; }
+.st-picker { width: 100%; }
+.st-option .fb-check svg { color: var(--danger); }
+.st-card-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.st-block { font-size: 12px; text-align: right; }
+
+/* The choice dialog behind Start, when more than one name is proposed. */
+.st-choose { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px; }
+.st-choose legend { margin-bottom: 8px; font-weight: 700; }
+.st-choice { padding: 6px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.st-choice:has(input:checked) { border: 2px solid var(--ink); padding: 5px 11px; }
+.st-choice input { width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--ink); }
+
+@media (max-width: 699px) {
+  .st-tabs button { font-size: 14px; }
+  .bd-phone .st-card { padding: 12px 14px; }
+  .st-name-text { font-size: 15px; }
+}

@@ -2,7 +2,7 @@
 // these functions, so a wrong move is refused in one place with one message.
 import { placeholders, type Db } from '@/db/adapter';
 import { RuleError, notFound } from './errors';
-import { addPersonNote, log, one } from './directory';
+import { log, one, savePersonNote } from './directory';
 import { STAGE_NAMES, STAGE_RANK, isoDay, newId, type ChangeRow, type Ctx, type LeaderGroup, type Stage } from './types';
 
 type Loaded = ChangeRow & { person_name: string; calling_title: string; multiple: boolean };
@@ -353,13 +353,16 @@ async function moveOne(ctx: Ctx, c: Loaded, input: MoveInput, warnings: string[]
     set.stage = target;
     set.stage_since = ctx.now;
   }
+  // Sending what is already there (the same assignee again, say) is not a change.
+  for (const k of Object.keys(set)) if (set[k] === (c as unknown as Record<string, unknown>)[k]) delete set[k];
   if (!Object.keys(set).length) return;
   set.updated_at = ctx.now;
   const cols = Object.keys(set);
   await db.query(`update changes set ${cols.map((k, i) => `${k} = $${i + 2}`).join(', ')} where id = $1`, [c.id, ...cols.map((k) => set[k])]);
-  if (from !== target) {
-    await log(ctx, 'change.move', `Moved ${label(c)} from ${STAGE_NAMES[from]} to ${STAGE_NAMES[target]}`, { changeId: c.id, personId: c.person_id, callingId: c.calling_id });
-  }
+  const refs = { changeId: c.id, personId: c.person_id, callingId: c.calling_id };
+  if (from !== target) await log(ctx, 'change.move', `Moved ${label(c)} from ${STAGE_NAMES[from]} to ${STAGE_NAMES[target]}`, refs);
+  // A move within the same stage can still change the assignee or the appointment.
+  else await log(ctx, 'change.update', `Updated details on ${label(c)}`, refs);
 }
 
 /** Moves changes to a stage. Moving only some of a person's changes is what splits a card. */
@@ -434,7 +437,8 @@ export async function recordResponse(ctx: Ctx, input: ResponseInput): Promise<{ 
         await db.query("update changes set status = 'declined', updated_at = $2 where id = $1", [c.id, ctx.now]);
         if (c.proposal_id) await db.query("update proposals set status = 'declined', decline_reason = $2, updated_at = $3 where id = $1", [c.proposal_id, reason, ctx.now]);
         if (c.opening_id) await db.query("update openings set status = 'open', updated_at = $2 where id = $1", [c.opening_id, ctx.now]);
-        await addPersonNote(t, { personId: c.person_id, callingId: c.calling_id, kind: 'declined', body: `Declined ${c.calling_title}: ${reason}` });
+        // The decline's own event, next, is the history for this note.
+        await savePersonNote(t, { personId: c.person_id, callingId: c.calling_id, kind: 'declined', body: `Declined ${c.calling_title}: ${reason}` });
         await log(t, 'call.decline', `${c.person_name} declined ${c.calling_title}`, { changeId: c.id, personId: c.person_id, callingId: c.calling_id, openingId: c.opening_id });
         const left = await db.query<{ name: string }>(
           "select p.name from changes ch join people p on p.id = ch.person_id where ch.group_id = $1 and ch.kind = 'release' and ch.status = 'active' and ch.person_id <> $2",
@@ -457,11 +461,15 @@ export async function recordResponse(ctx: Ctx, input: ResponseInput): Promise<{ 
     const stage: Stage = input.outcome === 'accepted' ? 'ready' : 'hold';
     for (const c of changes) {
       const response = c.kind === 'call' ? (input.outcome === 'thinking' ? 'thinking' : 'accepted') : null;
+      const holdNote = stage === 'hold' ? (input.note ?? '') : '';
+      const announceOn = input.announceOn ?? c.announce_on;
+      // A release already in that stage with nothing new to save is left alone.
+      if (c.kind === 'release' && c.stage === stage && holdNote === c.hold_note && announceOn === c.announce_on) continue;
       await db.query('update changes set response = $2, hold_note = $3, announce_on = $4, stage = $5, stage_since = $6, updated_at = $7 where id = $1', [
         c.id,
         response,
-        stage === 'hold' ? (input.note ?? '') : '',
-        input.announceOn ?? c.announce_on,
+        holdNote,
+        announceOn,
         stage,
         c.stage === stage ? c.stage_since : ctx.now,
         ctx.now,
@@ -469,6 +477,7 @@ export async function recordResponse(ctx: Ctx, input: ResponseInput): Promise<{ 
       const what = input.outcome === 'accepted' ? 'accepted' : input.outcome === 'thinking' ? 'still thinking' : 'accepted, on hold';
       if (c.kind === 'call') await log(t, 'call.response', `${c.person_name} on ${c.calling_title}: ${what}`, { changeId: c.id, personId: c.person_id, callingId: c.calling_id });
       else if (c.stage !== stage) await log(t, 'change.move', `Moved ${label(c)} from ${STAGE_NAMES[c.stage]} to ${STAGE_NAMES[stage]}`, { changeId: c.id, personId: c.person_id, callingId: c.calling_id });
+      else await log(t, 'change.update', `Updated details on ${label(c)}`, { changeId: c.id, personId: c.person_id, callingId: c.calling_id });
     }
     return { warnings };
   });

@@ -88,17 +88,26 @@ export async function updatePerson(ctx: Ctx, id: string, input: { name?: string;
   await log(ctx, 'person.update', `Updated ${input.name ?? p.name}`, { personId: id });
 }
 
-export async function addPersonNote(ctx: Ctx, input: { personId: string; body: string; kind?: 'note' | 'declined'; callingId?: string | null }) {
+/** Saves a note without writing history. Only for a rule that writes its own event for the same act (a declined call). */
+export async function savePersonNote(ctx: Ctx, input: { personId: string; body: string; kind?: 'note' | 'declined'; callingId?: string | null }) {
   const body = clean(input.body, 'The note');
+  const person = await one<{ id: string; name: string }>(ctx, 'select id, name from people where id = $1', [input.personId], 'That person');
   await ctx.db.query('insert into person_notes (id, person_id, calling_id, kind, body, created_by, created_at) values ($1, $2, $3, $4, $5, $6, $7)', [
     newId(),
-    input.personId,
+    person.id,
     input.callingId ?? null,
     input.kind ?? 'note',
     body,
     ctx.actor,
     ctx.now,
   ]);
+  return person;
+}
+
+/** A note on a person's record. History says that a note was added, never what it says. */
+export async function addPersonNote(ctx: Ctx, input: { personId: string; body: string; callingId?: string | null }) {
+  const person = await savePersonNote(ctx, { ...input, kind: 'note' });
+  await log(ctx, 'person.note', `Added a note to ${person.name}'s record`, { personId: person.id, callingId: input.callingId ?? null });
 }
 
 export async function addLeader(ctx: Ctx, input: { id?: string; name: string; group: LeaderGroup }) {
@@ -111,8 +120,19 @@ export async function addLeader(ctx: Ctx, input: { id?: string; name: string; gr
 }
 
 export async function updateLeader(ctx: Ctx, id: string, input: { name?: string; group?: LeaderGroup; active?: boolean }) {
-  const l = await one(ctx, 'select * from leaders where id = $1', [id], 'That assignee');
-  await ctx.db.query('update leaders set name = $2, grp = $3, active = $4 where id = $1', [id, input.name ?? l.name, input.group ?? l.grp, input.active ?? l.active]);
+  const l = await one<{ name: string; grp: LeaderGroup; active: boolean }>(ctx, 'select * from leaders where id = $1', [id], 'That assignee');
+  const name = input.name !== undefined ? clean(input.name, 'The name') : l.name;
+  const group = input.group ?? l.grp;
+  const active = input.active ?? l.active;
+  if (group !== 'calling' && group !== 'recording') throw new RuleError('BAD_GROUP', 'The group must be "calling" or "recording".');
+  const parts: string[] = [];
+  if (name !== l.name) parts.push(`renamed assignee ${l.name} to ${name}`);
+  if (group !== l.grp) parts.push(parts.length ? `moved to the ${group} group` : `moved assignee ${name} to the ${group} group`);
+  if (active !== l.active) parts.push(parts.length ? (active ? 'reactivated' : 'deactivated') : `${active ? 'reactivated' : 'deactivated'} assignee ${name}`);
+  if (!parts.length) return;
+  await ctx.db.query('update leaders set name = $2, grp = $3, active = $4 where id = $1', [id, name, group, active]);
+  const summary = parts.join('; ');
+  await log(ctx, 'leader.update', summary[0].toUpperCase() + summary.slice(1));
 }
 
 /** Records that someone already serves in a calling. For bringing the tracker in line with reality, not for new calls. */

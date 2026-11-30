@@ -117,15 +117,15 @@ export interface FilteredBoard {
  * - Cards: those for the person and the calling picked; cards on hold left out when hidden.
  * - Open callings: the calling filter keeps that calling; the person filter keeps callings the
  *   person is proposed for (or declined, since the card still names them).
- * - People without a calling: the person filter keeps that person; the calling filter keeps
- *   people proposed for that calling.
+ * - Members in need: the person filter keeps that person. They are proposed for nothing (a
+ *   proposed person is on the proposal card instead), so the calling filter leaves none.
  */
 export function filterBoard(board: Pick<Board, 'changes' | 'openings' | 'peopleWithoutCalling'>, f: BoardFilters): FilteredBoard {
   const matching = board.changes.filter((c) => matchesChange(c, f));
   const changes = f.hideHeld ? matching.filter((c) => !c.onHold) : matching;
   const heldHidden = f.hideHeld ? matching.filter((c) => c.onHold && onBoard(c)).length : 0;
   const openings = board.openings.filter((o) => (!f.calling || o.callingId === f.calling) && (!f.person || o.proposals.some((p) => p.personId === f.person)));
-  const peopleWithoutCalling = board.peopleWithoutCalling.filter((p) => (!f.person || p.id === f.person) && (!f.calling || p.proposals.some((pr: { callingId: string }) => pr.callingId === f.calling)));
+  const peopleWithoutCalling = board.peopleWithoutCalling.filter((p) => (!f.person || p.id === f.person) && !f.calling);
   return { changes, heldHidden, openings, peopleWithoutCalling };
 }
 

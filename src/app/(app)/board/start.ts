@@ -121,3 +121,68 @@ export function addCallingOptions(board: Pick<Board, 'callings' | 'openings' | '
     }))
     .sort(byLabel);
 }
+
+// ---------- Members in need and Create release (WD-CALL-41) ----------
+
+/** A calling Members in need can propose someone for: one in Proposals, or a dismissed one (brought back first). */
+export type MemberCallingOption = FilterOption & { callingId: string; dismissedOpeningId: string | null };
+
+/**
+ * What a person in Members in need can be proposed for: the callings in Proposals and the
+ * dismissed ones. Left out: a calling they declined (they cannot be proposed for it again), and a
+ * dismissed one-person calling someone is already being called to.
+ */
+export function memberCallingOptions(board: Pick<Board, 'callings' | 'openings' | 'changes'>, personId: string): MemberCallingOption[] {
+  const declined = new Set(board.openings.filter((o) => o.proposals.some((p) => p.personId === personId && p.status === 'declined')).map((o) => o.callingId));
+  const beingCalled = new Set(board.changes.filter((c) => c.kind === 'call' && c.status === 'active').map((c) => c.callingId));
+  const inProposals = new Set(board.openings.map((o) => o.callingId));
+  const open: MemberCallingOption[] = board.openings
+    .filter((o) => !declined.has(o.callingId))
+    .map((o) => ({ id: o.callingId, callingId: o.callingId, label: o.title, hint: [o.organization, 'In Proposals'].filter(Boolean).join(' · '), dismissedOpeningId: null }));
+  const dismissed: MemberCallingOption[] = board.callings
+    .filter((c) => c.dismissedOpeningId && !inProposals.has(c.id) && (c.multiple || !beingCalled.has(c.id)))
+    .map((c) => ({ id: c.id, callingId: c.id, label: c.title, hint: [c.organization, 'Dismissed: comes back to Proposals'].filter(Boolean).join(' · '), dismissedOpeningId: c.dismissedOpeningId }));
+  return [...open, ...dismissed].sort(byLabel);
+}
+
+/** Who Create release can start with: anyone serving in a calling whose release is not already on the board. */
+export function releasePeopleOptions(board: Pick<Board, 'people'>): FilterOption[] {
+  return board.people
+    .filter((p) => p.callings.some((c) => !c.releasing))
+    .map((p) => ({ id: p.id, label: p.name, hint: p.callings.map((c) => c.title).join(', ') }))
+    .sort(byLabel);
+}
+
+/** One of a person's current callings in the Create release dialog. A release already on the board cannot be chosen again. */
+export interface ReleaseChoice {
+  assignmentId: string;
+  callingId: string;
+  title: string;
+  hint: string;
+  disabled: boolean;
+}
+
+export function releaseChoices(board: Pick<Board, 'people' | 'today'>, personId: string): ReleaseChoice[] {
+  const person = board.people.find((p) => p.id === personId);
+  return (person?.callings ?? [])
+    .map((c) => {
+      const days = daysBetween(c.since, board.today);
+      const since = monthYear(c.since);
+      const hint = c.releasing ? 'Release already on the board' : since ? `Since ${since}${days !== null ? ` (${servedFor(days)})` : ''}` : 'Start date not known';
+      return { assignmentId: c.assignmentId, callingId: c.callingId, title: c.title, hint, disabled: c.releasing };
+    })
+    .sort((x, y) => x.title.localeCompare(y.title, 'en', { sensitivity: 'base' }));
+}
+
+/**
+ * What is said once a release is created: it is in Pray to confirm, and, for a one-person calling
+ * nobody else is in or being called to, that the calling went into Proposals (the server does that).
+ */
+export function releaseDoneText(board: Pick<Board, 'callings' | 'openings' | 'changes' | 'stages'>, name: string, choice: Pick<ReleaseChoice, 'callingId' | 'title'>): string {
+  const stage = board.stages[0]?.name ?? 'Pray to confirm';
+  const calling = board.callings.find((c) => c.id === choice.callingId);
+  const inProposals = board.openings.some((o) => o.callingId === choice.callingId);
+  const beingCalled = board.changes.some((c) => c.kind === 'call' && c.status === 'active' && c.callingId === choice.callingId);
+  const added = !!calling && !calling.multiple && !inProposals && !beingCalled;
+  return `${name}'s release as ${choice.title} is in ${stage}.${added ? ` ${choice.title} is in Proposals.` : ''}`;
+}

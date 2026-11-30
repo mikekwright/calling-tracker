@@ -1,9 +1,10 @@
 'use client';
-// The bar above the board: filter by person, by calling, and hide cards on hold.
+// The bar above the board: filter by person, by calling, and hide cards on hold. A button such as
+// Create release can sit at its right end.
 // The pickers are ARIA 1.2 comboboxes: type to narrow the list, arrow keys to move, Enter to pick,
 // Escape to close. The first option is always "All". On a phone the bar sits behind a "Filter"
 // button, and the active filters show as chips that can be removed.
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '../../ui/components';
 import { isFiltered, narrowOptions, optionLabel, type BoardFilters, type FilterOption } from './filters';
 import './filters.css';
@@ -178,9 +179,11 @@ export interface FilterBarProps {
   callings: FilterOption[];
   summary: string | null;
   phone: boolean;
+  /** a button at the right end of the bar (Create release) */
+  action?: ReactNode;
 }
 
-export function FilterBar({ filters, onChange, people, callings, summary, phone }: FilterBarProps) {
+export function FilterBar({ filters, onChange, people, callings, summary, phone, action }: FilterBarProps) {
   const [openOnPhone, setOpenOnPhone] = useState(false);
   const panelId = useId();
   const filtered = isFiltered(filters);
@@ -241,6 +244,7 @@ export function FilterBar({ filters, onChange, people, callings, summary, phone 
               <Icon name="close" size={14} />
             </button>
           ) : null}
+          {action}
         </div>
         <div id={panelId} className="fb-panel" hidden={!openOnPhone}>
           {controls}
@@ -258,6 +262,7 @@ export function FilterBar({ filters, onChange, people, callings, summary, phone 
       <div className="fb-row">
         {controls}
         {status}
+        {action}
       </div>
     </div>
   );

@@ -32,6 +32,7 @@ import { Icon, plural } from '../../ui/components';
 import { BoardActions, useActions } from './actions';
 import { BoardCard, CardGhost } from './BoardCard';
 import { CardPanel } from './CardPanel';
+import { CreateReleaseButton } from './CreateRelease';
 import { FilterBar } from './FilterBar';
 import { StartSection } from './StartSection';
 import { callingOptions, filterBoard, filterSummary, filtersQuery, isFiltered, optionLabel, parseFilters, personOptions, type BoardFilters } from './filters';
@@ -385,7 +386,7 @@ function BoardScreen() {
 
   return (
     <>
-      <FilterBar filters={filters} onChange={setFilters} people={people} callings={callings} summary={summary} phone={phone} />
+      <FilterBar filters={filters} onChange={setFilters} people={people} callings={callings} summary={summary} phone={phone} action={readOnly ? null : <CreateReleaseButton />} />
       <DndContext
         sensors={sensors}
         collisionDetection={collisionDetection}

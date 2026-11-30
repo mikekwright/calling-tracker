@@ -41,14 +41,14 @@ describe('the two starting sections', () => {
     expect(board.peopleWithoutCalling.map((p) => p.name)).toEqual(['Dot Dunn', 'Eve Elm']);
   });
 
-  it('collects several candidates on one open calling and shows them on the person too', async () => {
+  it('collects several candidates on one open calling and leaves them out of Members in need', async () => {
     await openCalling(ctx, { callingId: 'organist' });
     await propose(ctx, { personId: 'dot', callingId: 'organist' });
     await propose(ctx, { personId: 'eve', callingId: 'organist' });
     const board = await getBoard(ctx);
     expect(board.openings).toHaveLength(1);
     expect(board.openings[0].proposals.map((p) => p.name)).toEqual(['Dot Dunn', 'Eve Elm']);
-    expect(board.peopleWithoutCalling.find((p) => p.id === 'dot')!.proposals[0].title).toBe('Ward Organist');
+    expect(board.peopleWithoutCalling.map((p) => p.id)).toEqual([]);
   });
 
   it('refuses a duplicate proposal and proposing someone for a calling they hold', async () => {
